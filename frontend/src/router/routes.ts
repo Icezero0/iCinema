@@ -79,9 +79,13 @@ export default [
           import("@/pages/notifications/NotificationsPage.vue"),
       },
       {
+        path: "download",
+        name: "download",
+        component: () => import("@/pages/download/DownloadPage.vue"),
+      },
+      {
         path: "desktop",
-        name: "desktop",
-        component: () => import("@/pages/desktop/DesktopPage.vue"),
+        redirect: { name: "download" },
       },
       {
         path: "contact",

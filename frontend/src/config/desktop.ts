@@ -9,6 +9,3 @@ function downloadUrl(value: string | undefined) {
 }
 
 export const desktopDownloadUrl = downloadUrl(import.meta.env.VITE_DESKTOP_DOWNLOAD_URL);
-export const windowsPortableDownloadUrl = downloadUrl(import.meta.env.VITE_DESKTOP_PORTABLE_DOWNLOAD_URL)
-  || desktopDownloadUrl;
-export const windowsInstallerDownloadUrl = downloadUrl(import.meta.env.VITE_DESKTOP_INSTALLER_DOWNLOAD_URL);

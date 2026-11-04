@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { Translation, useI18n } from "vue-i18n";
+import { RouterLink } from 'vue-router';
 import {
   DocumentIcon,
   LinkIcon,
@@ -13,7 +14,6 @@ import OmofunSourceControl from './OmofunSourceControl.vue';
 import BilibiliAccountControl from './BilibiliAccountControl.vue';
 import BilibiliTvIcon from './BilibiliTvIcon.vue';
 import { bilibiliDesktop } from '@/infra/bilibili-desktop';
-import { desktopDownloadUrl } from '@/config/desktop';
 import type { BilibiliLocalMedia } from '@/infra/bilibili-desktop';
 import type { OmofunSelection } from '@/infra/realtime/roomRealtime';
 import type { RoomVideoSourceType } from "@/infra/api/rooms.api";
@@ -272,9 +272,8 @@ function selectLocalMode(value: "match_room_target" | "set_room_target") {
     <template v-if="bilibiliSelected">
       <BaseCard v-if="!bilibiliDesktop" class="webBilibiliNotice">
         <Translation keypath="room.sourcePanel.bilibiliDesktopOnly" scope="global" tag="p">
-          <template #app>
-            <a v-if="desktopDownloadUrl" :href="desktopDownloadUrl" target="_blank" rel="noopener noreferrer">iCinema</a>
-            <span v-else>iCinema</span>
+          <template #client>
+            <RouterLink :to="{ name: 'download' }">{{ t('room.sourcePanel.bilibiliClient') }}</RouterLink>
           </template>
         </Translation>
       </BaseCard>

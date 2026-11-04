@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   BellIcon,
-  ComputerDesktopIcon,
+  ArrowDownTrayIcon,
   ClipboardDocumentCheckIcon,
   InboxStackIcon,
   HomeIcon,
@@ -47,7 +47,7 @@ const items = computed(() => [
     badge: badgeText.value,
   },
   { to: "/profile", label: t("sidebar.profile"), icon: UserCircleIcon },
-  { to: "/desktop", label: t(desktop ? "desktopApp.about" : "desktopApp.title"), icon: desktop ? InformationCircleIcon : ComputerDesktopIcon },
+  { to: "/download", label: t(desktop ? "desktopApp.about" : "desktopApp.title"), icon: desktop ? InformationCircleIcon : ArrowDownTrayIcon },
   ...(auth.canManageCatalog
     ? [{ to: "/admin/videos", label: t("catalogAdmin.title"), icon: PlayCircleIcon }]
     : []),

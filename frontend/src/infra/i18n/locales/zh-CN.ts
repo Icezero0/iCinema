@@ -1,7 +1,7 @@
 export default {
   desktopApp: {
     title: '客户端下载', about: '关于',
-    installer: '安装版', portable: '便携版', notReleased: '暂未发布', inDevelopment: '正在开发中',
+    download: '下载', unsupported: '暂无支持',
     downloadUnavailable: '下载暂不可用',
     version: '当前版本', check: '检查更新', checking: '正在检查更新…',
     available: '发现新版本 v{version}', current: '当前已是最新版本',
@@ -750,7 +750,8 @@ export default {
     },
     sourcePanel: {
       bilibili: "B 站",
-      bilibiliDesktopOnly: "请下载 {app} 应用以使用该功能。",
+      bilibiliDesktopOnly: "请下载{client}以使用该功能",
+      bilibiliClient: "客户端",
       bilibiliCheckFailed: "检查登录状态失败",
       bilibiliNotLoggedIn: "B 站账号未登录",
       bilibiliLogin: "登录",

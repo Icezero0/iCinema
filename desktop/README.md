@@ -71,7 +71,7 @@ $env:ICINEMA_API_ORIGIN = 'https://your-backend.example'
 
 ## 下载页面与版本检查
 
-网页侧边栏的“客户端下载”页按 Windows、Android、iOS、macOS 展示。Windows 的安装版、便携版分别读取 `frontend/.env` 中的 `VITE_DESKTOP_INSTALLER_DOWNLOAD_URL`、`VITE_DESKTOP_PORTABLE_DOWNLOAD_URL`；安装版地址留空时禁用按钮并显示“暂未发布”，其他平台显示“正在开发中”。便携版未配置时回退到原有 `VITE_DESKTOP_DOWNLOAD_URL`，播放源面板也继续使用该通用入口。地址可换成自行托管的 HTTPS 下载地址；更改后需重新构建前端。桌面端同一入口显示“关于”，读取 `desktop/package.json` 的版本，进入页面或点击“检查更新”时查询 `release-config.json` 中仓库的 GitHub 最新正式 Release。
+网页侧边栏的“客户端下载”页位于 `/download`，按 Windows、Android、iOS、macOS 并列展示。Windows 只保留一个下载入口，读取 `frontend/.env` 中的 `VITE_DESKTOP_DOWNLOAD_URL`；其他平台显示“暂无支持”。该字段目前指向实际使用的 Windows 便携包，已移除单独的安装版和便携版配置项；未来扩展平台时再调整命名。地址可换成自行托管的 HTTPS 下载地址，更改后需重新构建前端。房间播放源面板中的“客户端”链接指向此站内页面。桌面端同一入口显示“关于”，读取 `desktop/package.json` 的版本，进入页面或点击“检查更新”时查询 `release-config.json` 中仓库的 GitHub 最新正式 Release。
 
 检查排除 GitHub 标记为草稿和预发行的版本，按版本号比较，并提供 Release 下载链接。网络失败或限流用 toast 提示；请求有超时与短期缓存。检查仅查询公开发布信息，不携带 iCinema 或 B 站凭据，不自动安装更新。
 

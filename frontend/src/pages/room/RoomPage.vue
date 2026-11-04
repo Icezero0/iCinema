@@ -343,7 +343,7 @@ async function resolveRoomBilibiliSource(source: RoomRealtimeVideoSourceState | 
     return;
   }
   if (!bilibiliDesktop) {
-    bilibiliSourceError.value = t("room.sourcePanel.bilibiliDesktopOnly", { app: "iCinema" });
+    bilibiliSourceError.value = t("room.sourcePanel.bilibiliDesktopOnly", { client: t("room.sourcePanel.bilibiliClient") });
     return;
   }
   const token = localStorage.getItem("access_token");

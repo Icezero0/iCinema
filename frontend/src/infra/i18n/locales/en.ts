@@ -1,7 +1,7 @@
 export default {
   desktopApp: {
     title: 'Client downloads', about: 'About',
-    installer: 'Installer', portable: 'Portable', notReleased: 'Not yet released', inDevelopment: 'In development',
+    download: 'Download', unsupported: 'Not supported yet',
     downloadUnavailable: 'Download unavailable',
     version: 'Current version', check: 'Check for updates', checking: 'Checking for updates…',
     available: 'Version v{version} is available', current: 'Your app is up to date',
@@ -750,7 +750,8 @@ export default {
     },
     sourcePanel: {
       bilibili: "Bilibili",
-      bilibiliDesktopOnly: "Download the {app} app to use this feature.",
+      bilibiliDesktopOnly: "Download the {client} to use this feature.",
+      bilibiliClient: "client",
       bilibiliCheckFailed: "Could not check sign-in status",
       bilibiliNotLoggedIn: "Bilibili account not signed in",
       bilibiliLogin: "Sign in",
