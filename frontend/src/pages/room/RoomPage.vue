@@ -56,6 +56,7 @@ import type { RoomRealtimeVideoSourceState } from "@/infra/realtime/roomRealtime
 import { getQfaceLabel, getQfaceUrl } from "@/features/chat/emoji";
 import { stripChatTextCursorAnchors } from "@/features/chat/segments";
 import { useRoomDanmakuSettings } from "@/features/room/composables/useRoomDanmakuSettings";
+import { useBilibiliDanmakuSettings } from '@/features/room/composables/useBilibiliDanmakuSettings';
 import {
   ROOM_DANMAKU_LANES,
   type ChatDanmakuItem,
@@ -137,6 +138,8 @@ const {
   setDanmakuOpacity,
   setDanmakuSpeed,
 } = useRoomDanmakuSettings(roomId);
+const { bilibiliDanmakuSettings, setBilibiliDanmakuSettings } = useBilibiliDanmakuSettings(
+  roomId, computed(() => auth.me?.id ?? 0));
 const playback = useRoomPlaybackState({
   roomId,
   playerStageRef,
@@ -617,6 +620,7 @@ async function handleSaveSettings(payload: RoomSettingsSavePayload) {
   setDanmakuEnabled(payload.danmakuEnabled);
   setDanmakuOpacity(payload.danmakuOpacity);
   setDanmakuSpeed(payload.danmakuSpeed);
+  setBilibiliDanmakuSettings(payload.bilibiliDanmaku);
 }
 
 function mapChatSegmentsToDanmakuSegments(segments: ChatSegment[]) {
@@ -926,6 +930,7 @@ watch(
                   :danmaku-items="danmakuItems"
                   :danmaku-opacity="danmakuSettings.opacity"
                   :danmaku-speed="danmakuSettings.speed"
+                  :bilibili-danmaku-settings="bilibiliDanmakuSettings"
                   :chat-send-label="t('room.chat.send')"
                   :chat-sending="roomMessagesState.isSending"
                   :send-chat-message="handleSend"
@@ -1100,6 +1105,9 @@ watch(
                 :danmaku-enabled="danmakuSettings.enabled"
                 :danmaku-opacity="danmakuSettings.opacity"
                 :danmaku-speed="danmakuSettings.speed"
+                :bilibili-danmaku="bilibiliDanmakuSettings"
+                :bilibili-danmaku-available="playbackSourceType === 'bilibili' && Boolean(localBilibiliMedia)"
+                @reload-bilibili-danmaku="playerStageRef?.reloadBilibiliDanmaku()"
                 @save="handleSaveSettings"
               />
             </BaseCard>

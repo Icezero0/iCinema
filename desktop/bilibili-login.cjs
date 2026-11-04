@@ -60,7 +60,7 @@ function setupBilibiliLogin({ ipcMain, net, BrowserWindow, appOrigin, apiOrigin,
     return { userId: user.id, partition, biliSession }
   }
 
-  function requestBilibiliJson(biliSession, url) {
+  function requestBilibiliResponse(biliSession, url, binary) {
     return new Promise((resolve, reject) => {
       const request = net.request({
         url,
@@ -69,7 +69,7 @@ function setupBilibiliLogin({ ipcMain, net, BrowserWindow, appOrigin, apiOrigin,
         redirect: 'error'
       })
       request.setHeader('Referer', 'https://www.bilibili.com/')
-      request.setHeader('Accept', 'application/json')
+      request.setHeader('Accept', binary ? 'application/octet-stream' : 'application/json')
       let finished = false
       const timer = setTimeout(() => request.abort(), 15000)
       function finish(error, data) {
@@ -101,7 +101,8 @@ function setupBilibiliLogin({ ipcMain, net, BrowserWindow, appOrigin, apiOrigin,
         response.on('error', () => finish(new Error('BILIBILI_REQUEST_FAILED')))
         response.on('end', () => {
           try {
-            const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+            const body = Buffer.concat(chunks)
+            const parsed = binary ? body : JSON.parse(body.toString('utf8'))
             finish(null, parsed)
           } catch {
             finish(new Error('BILIBILI_REQUEST_FAILED'))
@@ -111,6 +112,9 @@ function setupBilibiliLogin({ ipcMain, net, BrowserWindow, appOrigin, apiOrigin,
       request.end()
     })
   }
+
+  const requestBilibiliJson = (biliSession, url) => requestBilibiliResponse(biliSession, url, false)
+  const requestBilibiliBytes = (biliSession, url) => requestBilibiliResponse(biliSession, url, true)
 
   async function fetchBilibiliStatus(biliSession) {
     return bilibiliStatusFromNav(await requestBilibiliJson(biliSession, NAV_URL))
@@ -233,7 +237,7 @@ function setupBilibiliLogin({ ipcMain, net, BrowserWindow, appOrigin, apiOrigin,
     await credentialStore.clear(account.partition, legacyAccountPartition(apiOrigin, account.userId))
     return { loggedIn: false, name: '', mid: null, avatarUrl: null }
   })
-  return { accountForToken, requestBilibiliJson, fetchBilibiliStatus }
+  return { accountForToken, requestBilibiliJson, requestBilibiliBytes, fetchBilibiliStatus }
 }
 
 module.exports = { setupBilibiliLogin }

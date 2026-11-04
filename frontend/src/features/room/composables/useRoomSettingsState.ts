@@ -19,6 +19,7 @@ import {
 import { useToastsStore } from "@/stores/toasts.store";
 import type { RoomRole } from "@/features/room/types";
 import { getBackendErrorMessage } from "@/infra/http/client";
+import type { BilibiliDanmakuSettings } from './useBilibiliDanmakuSettings';
 
 type RoomRoleState = RoomRole | "unknown";
 
@@ -33,6 +34,7 @@ export type RoomSettingsSavePayload = {
   danmakuEnabled: boolean;
   danmakuOpacity: number;
   danmakuSpeed: number;
+  bilibiliDanmaku: BilibiliDanmakuSettings;
 };
 
 type UseRoomSettingsStateOptions = {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import { bilibiliDesktop } from '@/infra/bilibili-desktop';
+import type { BilibiliDanmakuSettings } from '@/features/room/composables/useBilibiliDanmakuSettings';
 import type {
   RoomActiveSyncPermission,
   RoomJoinAuditMode,
@@ -8,7 +10,7 @@ import type {
   RoomVisibility,
 } from "@/infra/api/rooms.api";
 
-defineProps<{
+const props = defineProps<{
   roomName: string;
   visibility: RoomVisibility;
   joinAuditMode: RoomJoinAuditMode;
@@ -24,6 +26,8 @@ defineProps<{
   danmakuEnabled: boolean;
   danmakuOpacity: number;
   danmakuSpeed: number;
+  bilibiliDanmaku: BilibiliDanmakuSettings;
+  bilibiliDanmakuAvailable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -37,9 +41,28 @@ const emit = defineEmits<{
   (e: "update:danmakuEnabled", value: boolean): void;
   (e: "update:danmakuOpacity", value: number): void;
   (e: "update:danmakuSpeed", value: number): void;
+  (e: "update:bilibiliDanmaku", value: BilibiliDanmakuSettings): void;
+  (e: "reloadBilibiliDanmaku"): void;
 }>();
 
 const { t } = useI18n();
+const bilibiliRanges = computed(() => [
+  { key: 'density' as const, label: t('room.settings.bilibiliDanmakuDensity'), min: 0, step: 0.01 },
+  { key: 'opacity' as const, label: t('room.settings.bilibiliDanmakuOpacity'), min: 0.2, step: 0.05 },
+]);
+const bilibiliFontOptions = computed(() => [
+  { value: '0.8', label: t('room.settings.bilibiliDanmakuSmall') },
+  { value: '1', label: t('room.settings.bilibiliDanmakuNormal') },
+  { value: '1.2', label: t('room.settings.bilibiliDanmakuLarge') },
+]);
+const bilibiliAreaOptions = computed(() => [
+  { value: '0.25', label: t('room.settings.bilibiliDanmakuQuarter') },
+  { value: '0.5', label: t('room.settings.bilibiliDanmakuHalf') },
+  { value: '1', label: t('room.settings.bilibiliDanmakuFull') },
+]);
+function updateBilibili<K extends keyof BilibiliDanmakuSettings>(key: K, value: BilibiliDanmakuSettings[K]) {
+  emit('update:bilibiliDanmaku', { ...props.bilibiliDanmaku, [key]: value });
+}
 
 const visibilityOptions = computed(() => [
   { value: "public", label: t("room.settings.visibilityPublic") },
@@ -206,6 +229,40 @@ function handleDanmakuSpeedChange(event: Event) {
       </label>
     </section>
 
+    <section v-if="bilibiliDesktop" class="settingsSection">
+      <div class="sectionTitle">{{ t('room.settings.bilibiliDanmakuSection') }}</div>
+      <label class="settingField checkboxField">
+        <span class="settingLabel">{{ t('room.settings.danmakuEnabled') }}</span>
+        <span class="checkboxControl">
+          <input class="checkboxInput" type="checkbox" :checked="bilibiliDanmaku.enabled"
+            @change="updateBilibili('enabled', ($event.target as HTMLInputElement).checked)" />
+          <span class="checkboxVisual" aria-hidden="true" />
+        </span>
+      </label>
+      <label v-for="field in bilibiliRanges" :key="field.key" class="settingField rangeField">
+        <span class="settingLabel">{{ field.label }}</span>
+        <span class="rangeControl">
+          <input class="rangeInput" type="range" :min="field.min" max="1" :step="field.step"
+            :value="bilibiliDanmaku[field.key]" @input="updateBilibili(field.key, Number(($event.target as HTMLInputElement).value))" />
+          <span class="rangeValue">{{ Math.round(bilibiliDanmaku[field.key] * 100) }}%</span>
+        </span>
+      </label>
+      <label class="settingField">
+        <span class="settingLabel">{{ t('room.settings.bilibiliDanmakuFont') }}</span>
+        <BaseSelect :model-value="String(bilibiliDanmaku.fontScale)" :options="bilibiliFontOptions"
+          @update:model-value="updateBilibili('fontScale', Number($event))" />
+      </label>
+      <label class="settingField">
+        <span class="settingLabel">{{ t('room.settings.bilibiliDanmakuArea') }}</span>
+        <BaseSelect :model-value="String(bilibiliDanmaku.area)" :options="bilibiliAreaOptions"
+          @update:model-value="updateBilibili('area', Number($event))" />
+      </label>
+      <div class="sectionActions">
+        <BaseButton :disabled="!bilibiliDanmakuAvailable" @click="emit('reloadBilibiliDanmaku')">
+          {{ t('room.settings.bilibiliDanmakuReload') }}
+        </BaseButton>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -214,6 +271,7 @@ function handleDanmakuSpeedChange(event: Event) {
   display: grid;
   gap: 12px;
 }
+.sectionActions { display: flex; justify-content: flex-end; }
 
 .settingsSection {
   padding: 12px;

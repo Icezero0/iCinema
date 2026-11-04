@@ -12,6 +12,7 @@ import { useToastsStore } from "@/stores/toasts.store";
 import { projectedPlaybackPosition } from "@/infra/realtime/playbackClock";
 
 export type RoomPlayerStageHandle = {
+  reloadBilibiliDanmaku: () => void;
   waitForSourceLoad: () => Promise<void>;
   playVideo: () => Promise<void>;
   togglePlayback: () => Promise<void>;

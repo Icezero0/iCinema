@@ -32,6 +32,7 @@ from app.modules.rooms.room.schemas import (
     RoomResponse,
 )
 from app.modules.rooms.settings.schemas import (
+    BilibiliResolution,
     RoomSettingsPatch,
     RoomSettingsResponse,
 )
@@ -52,6 +53,25 @@ room_service = RoomService()
 membership_service = RoomMembershipService()
 join_request_service = RoomJoinRequestService()
 settings_service = RoomSettingsService()
+
+
+@router.get("/{room_id}/bilibili-resolution", response_model=BilibiliResolution | None)
+async def get_bilibili_resolution(
+    room_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BilibiliResolution | None:
+    return await settings_service.read_bilibili_resolution(db, room_id=room_id, user=current_user)
+
+
+@router.put("/{room_id}/bilibili-resolution", response_model=BilibiliResolution)
+async def save_bilibili_resolution(
+    room_id: int,
+    payload: BilibiliResolution,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BilibiliResolution:
+    return await settings_service.save_bilibili_resolution(db, room_id=room_id, user=current_user, payload=payload)
 
 
 @router.post("", response_model=RoomResponse, status_code=status.HTTP_201_CREATED)

@@ -12,7 +12,7 @@ from app.modules.rooms.models import Room, RoomSettings
 from app.modules.rooms.permissions import require_room_permission
 from app.modules.rooms.room.repository import RoomRepository
 from app.modules.rooms.settings.repository import RoomSettingsRepository
-from app.modules.rooms.settings.schemas import RoomSettingsPatch
+from app.modules.rooms.settings.schemas import BilibiliResolution, RoomSettingsPatch
 from app.modules.users.models import User
 
 
@@ -137,10 +137,34 @@ class RoomSettingsService:
         settings.selected_room_video_source_type = source_type
         settings.omofun_source = omofun_source if source_type == RoomVideoSourceType.OMOFUN else None
         settings.bilibili_source = bilibili_source if source_type == RoomVideoSourceType.BILIBILI else None
+        if source_type == RoomVideoSourceType.BILIBILI and bilibili_source:
+            settings.bilibili_resolution = BilibiliResolution.model_validate({
+                key: bilibili_source[key] for key in ("bvid", "page", "cid")
+            }).model_dump()
         settings = await self.repo.save_settings(db, settings)
         await db.commit()
         await db.refresh(settings)
         return settings
+
+    async def read_bilibili_resolution(
+        self, db: AsyncSession, *, room_id: int, user: User,
+    ) -> dict | None:
+        await self._require_room_permission(db, room_id=room_id, user=user, permission=RoomPermission.VIEW_ROOM)
+        settings = await self.get_room_settings_by_room_id(db, room_id=room_id)
+        return settings.bilibili_resolution
+
+    async def save_bilibili_resolution(
+        self, db: AsyncSession, *, room_id: int, user: User, payload: BilibiliResolution,
+    ) -> dict:
+        role = await self._require_room_permission(db, room_id=room_id, user=user, permission=RoomPermission.VIEW_ROOM)
+        settings = await self.get_room_settings_by_room_id(db, room_id=room_id)
+        # Use the same control policy as selecting a room playback source.
+        from app.realtime.handlers.room_video import RoomVideoCommandHandler
+        RoomVideoCommandHandler._require_active_sync_permission(role=role, permission=settings.active_sync_permission)
+        settings.bilibili_resolution = payload.model_dump()
+        await self.repo.save_settings(db, settings)
+        await db.commit()
+        return settings.bilibili_resolution
 
     async def patch_room_settings(
         self,

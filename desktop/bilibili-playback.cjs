@@ -14,7 +14,8 @@ const REFERER = 'https://www.bilibili.com/'
 const MEDIA_LIFETIME_MS = 2 * 60 * 60 * 1000
 const MEDIA_CHUNK_BYTES = 512 * 1024
 const MEDIA_ATTEMPT_TIMEOUT_MS = 15000
-const MEDIA_HEDGE_DELAY_MS = 1500
+const MEDIA_SPEED_MARGIN = 1.3
+const MEDIA_SPEED_CHECK_MS = 250
 const MEDIA_CHUNK_PREFETCH = 2
 
 function setupBilibiliPlayback({ ipcMain, net, protocol, session, appOrigin, accountForToken,
@@ -168,9 +169,16 @@ function setupBilibiliPlayback({ ipcMain, net, protocol, session, appOrigin, acc
         return candidates
       }
     }
-    mediaEntries.set(tokens.video, { ...video, kind: 'video', userId: account.userId, expiresAt,
+    const bitrateFor = (track, media) => {
+      const bitrate = Number(track.bandwidth) || media.totalBytes * 8 / duration
+      if (!Number.isFinite(bitrate) || bitrate <= 0) throw new Error('BILIBILI_TRACK_INVALID')
+      return bitrate
+    }
+    mediaEntries.set(tokens.video, { ...video, bitrate: bitrateFor(tracks.video, video),
+      kind: 'video', cid, duration, userId: account.userId, expiresAt,
       refresh: refreshCandidates('video', tracks.video), lastRefreshAt: 0, refreshPromise: null })
-    mediaEntries.set(tokens.audio, { ...audio, kind: 'audio', userId: account.userId, expiresAt,
+    mediaEntries.set(tokens.audio, { ...audio, bitrate: bitrateFor(tracks.audio, audio),
+      kind: 'audio', userId: account.userId, expiresAt,
       refresh: refreshCandidates('audio', tracks.audio), lastRefreshAt: 0, refreshPromise: null })
     return { bvid, cid, page: part.page, duration, mpd }
   }
@@ -215,13 +223,18 @@ function setupBilibiliPlayback({ ipcMain, net, protocol, session, appOrigin, acc
     await entry.refreshPromise
   }
 
-  async function fetchCandidateChunk(entry, candidate, start, end, signal, cache) {
+  async function fetchCandidateChunk(entry, candidate, start, end, signal, cache, progress) {
     const expectedBytes = end - start + 1
     const controller = new AbortController()
-    const onAbort = () => controller.abort()
+    let reader
+    const onAbort = () => {
+      controller.abort()
+      // Also settle a pending read when a stream implementation does not propagate fetch cancellation.
+      void reader?.cancel().catch(() => {})
+    }
     signal.addEventListener('abort', onAbort, { once: true })
-    if (signal.aborted) controller.abort()
-    const timer = setTimeout(() => controller.abort(), MEDIA_ATTEMPT_TIMEOUT_MS)
+    if (signal.aborted) onAbort()
+    const timer = setTimeout(onAbort, MEDIA_ATTEMPT_TIMEOUT_MS)
     try {
       const upstream = await net.fetch(candidate, {
         method: 'GET',
@@ -237,28 +250,50 @@ function setupBilibiliPlayback({ ipcMain, net, protocol, session, appOrigin, acc
         await upstream.body?.cancel()
         throw new Error('BILIBILI_CDN_INVALID_RANGE')
       }
-      const chunk = new Uint8Array(await upstream.arrayBuffer())
       if (controller.signal.aborted) throw new Error('MEDIA_REQUEST_CANCELLED')
-      if (chunk.byteLength !== expectedBytes) throw new Error('BILIBILI_CDN_TRUNCATED')
+      if (!upstream.body) throw new Error('BILIBILI_CDN_TRUNCATED')
+      reader = upstream.body.getReader()
+      const chunk = new Uint8Array(expectedBytes)
+      while (true) {
+        const { value, done } = await reader.read()
+        if (controller.signal.aborted) throw new Error('MEDIA_REQUEST_CANCELLED')
+        if (done) break
+        if (progress.receivedBytes + value.byteLength > expectedBytes) {
+          throw new Error('BILIBILI_CDN_TRUNCATED')
+        }
+        chunk.set(value, progress.receivedBytes)
+        progress.receivedBytes += value.byteLength
+      }
+      if (progress.receivedBytes !== expectedBytes) throw new Error('BILIBILI_CDN_TRUNCATED')
       return chunk
     } finally {
+      if (reader) {
+        void reader.cancel().catch(() => {})
+        reader.releaseLock()
+      }
       clearTimeout(timer)
       signal.removeEventListener('abort', onAbort)
     }
   }
 
-  function raceMediaCandidates(entry, start, end, signal, cache) {
+  function raceMediaCandidates(entry, start, end, signal, cache, playbackRate) {
     const candidates = [...new Set([entry.url, ...entry.usableCandidates])]
-    const group = new AbortController()
+    const expectedBytes = end - start + 1
+    const requiredBps = entry.bitrate * playbackRate * MEDIA_SPEED_MARGIN
+    // Observe half the estimated media duration, bounded to avoid reacting to a single packet
+    // or waiting too long for a low-bitrate track. Time waiting for headers counts as well.
+    const observationMs = Math.max(500, Math.min(1500,
+      expectedBytes * 8 / (entry.bitrate * playbackRate) * 500))
     return new Promise((resolve, reject) => {
       let settled = false
       let next = 0
-      let active = 0
-      let hedgeTimer = null
+      const active = new Set()
+      let speedTimer = null
       const cleanup = () => {
-        clearTimeout(hedgeTimer)
+        clearTimeout(speedTimer)
         signal.removeEventListener('abort', onAbort)
-        group.abort()
+        for (const attempt of active) attempt.controller.abort()
+        active.clear()
       }
       const onAbort = () => {
         if (settled) return
@@ -267,42 +302,64 @@ function setupBilibiliPlayback({ ipcMain, net, protocol, session, appOrigin, acc
         reject(new Error('MEDIA_REQUEST_CANCELLED'))
       }
       const launch = () => {
-        if (settled || next >= candidates.length) return
+        if (settled || active.size >= 2 || next >= candidates.length) return
         const candidate = candidates[next++]
-        active++
-        fetchCandidateChunk(entry, candidate, start, end, group.signal, cache).then(chunk => {
+        const attempt = { controller: new AbortController(), startedAt: performance.now(), receivedBytes: 0 }
+        active.add(attempt)
+        fetchCandidateChunk(entry, candidate, start, end, attempt.controller.signal, cache, attempt).then(chunk => {
           if (settled) return
           settled = true
           entry.url = candidate
           cleanup()
           resolve(chunk)
         }, error => {
-          active--
-          if (settled) return
+          if (!active.delete(attempt) || settled) return
           if (next < candidates.length) launch()
-          else if (!active) {
+          else if (!active.size) {
             settled = true
             cleanup()
             reject(error)
           }
         })
       }
+      const checkSpeed = () => {
+        if (settled || next >= candidates.length) return
+        const now = performance.now()
+        const measured = [...active].map(attempt => {
+          const elapsedMs = Math.max(1, now - attempt.startedAt)
+          const bps = attempt.receivedBytes * 8 * 1000 / elapsedMs
+          return { attempt, elapsedMs, bps,
+            remainingMs: bps ? (expectedBytes - attempt.receivedBytes) * 8 * 1000 / bps : Infinity }
+        })
+        const slow = measured.filter(item => item.elapsedMs >= observationMs &&
+          item.attempt.receivedBytes < expectedBytes && item.bps < requiredBps)
+        if (slow.length === active.size && slow.length) {
+          if (active.size === 2) {
+            // Both CDNs are too slow: keep the one closest to completion and try the next
+            // candidate in the other slot, rather than waiting for two 15-second timeouts.
+            const worst = slow.reduce((a, b) => a.remainingMs > b.remainingMs ? a : b).attempt
+            active.delete(worst)
+            worst.controller.abort()
+          }
+          launch()
+        }
+        if (next < candidates.length) speedTimer = setTimeout(checkSpeed, MEDIA_SPEED_CHECK_MS)
+      }
       signal.addEventListener('abort', onAbort, { once: true })
       if (signal.aborted) return onAbort()
       launch()
       if (candidates.length > 1) {
-        // A successful but slow CDN is also unusable. Let a backup compete for this
-        // same bounded chunk, and only keep the first fully validated response.
-        hedgeTimer = setTimeout(launch, MEDIA_HEDGE_DELAY_MS)
+        speedTimer = setTimeout(checkSpeed, observationMs)
       }
     })
   }
 
-  async function fetchMediaChunk(entry, token, start, end, signal) {
+  async function fetchMediaChunk(entry, token, start, end, signal, playbackRate) {
     let failedRounds = 0
     while (!signal.aborted && mediaEntries.get(token) === entry && Date.now() < entry.expiresAt) {
       try {
-        return await raceMediaCandidates(entry, start, end, signal, failedRounds ? 'no-store' : 'default')
+        return await raceMediaCandidates(entry, start, end, signal,
+          failedRounds ? 'no-store' : 'default', playbackRate)
       } catch (error) {
         if (signal.aborted) throw new Error('MEDIA_REQUEST_CANCELLED')
         failedRounds++
@@ -330,7 +387,7 @@ function setupBilibiliPlayback({ ipcMain, net, protocol, session, appOrigin, acc
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: {
       'Access-Control-Allow-Origin': appOrigin,
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Range'
+      'Access-Control-Allow-Headers': 'Range, X-ICinema-Playback-Rate'
     } })
     if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 })
     const range = request.headers.get('range')
@@ -343,6 +400,9 @@ function setupBilibiliPlayback({ ipcMain, net, protocol, session, appOrigin, acc
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || end >= totalBytes) {
       return new Response('Invalid Range', { status: 416, headers: { 'Content-Range': `bytes */${totalBytes}` } })
     }
+    const requestedRate = Number(request.headers.get('x-icinema-playback-rate'))
+    const playbackRate = Number.isFinite(requestedRate) && requestedRate >= 0.25 && requestedRate <= 4
+      ? requestedRate : 1
     const lifecycle = new AbortController()
     const onRequestAbort = () => lifecycle.abort()
     request.signal?.addEventListener('abort', onRequestAbort, { once: true })
@@ -355,7 +415,7 @@ function setupBilibiliPlayback({ ipcMain, net, protocol, session, appOrigin, acc
         const chunkStart = nextOffset
         const chunkEnd = Math.min(end, chunkStart + MEDIA_CHUNK_BYTES - 1)
         // Handle rejection immediately, even while an earlier chunk is still being read.
-        const result = fetchMediaChunk(entry, match[1], chunkStart, chunkEnd, lifecycle.signal)
+        const result = fetchMediaChunk(entry, match[1], chunkStart, chunkEnd, lifecycle.signal, playbackRate)
           .then(chunk => ({ chunk }), error => ({ error }))
         pendingChunks.push({ end: chunkEnd, result })
         nextOffset = chunkEnd + 1
@@ -409,7 +469,15 @@ function setupBilibiliPlayback({ ipcMain, net, protocol, session, appOrigin, acc
 
   ipcMain.handle('bilibili:resolve', resolve)
   session.defaultSession.protocol.handle('icinema-bili', mediaResponse)
-  return { clearUser }
+  function getResolvedVideo(userId, cid) {
+    for (const entry of mediaEntries.values()) {
+      if (entry.kind === 'video' && entry.userId === userId && entry.cid === cid && Date.now() < entry.expiresAt) {
+        return { duration: entry.duration }
+      }
+    }
+    return null
+  }
+  return { clearUser, getResolvedVideo }
 }
 
 module.exports = { setupBilibiliPlayback }

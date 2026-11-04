@@ -370,7 +370,7 @@ function selectLocalMode(value: "match_room_target" | "set_room_target") {
       </div>
     </div>
 
-    <BilibiliAccountControl v-if="bilibiliDesktop" :key="roomId" v-show="bilibiliSelected"
+    <BilibiliAccountControl v-if="bilibiliDesktop" :key="roomId" :room-id="roomId" v-show="bilibiliSelected"
       :active="Boolean(active) && bilibiliSelected" :can-select="Boolean(canSetLocalRoomTarget) && !applying"
       @select-bilibili="emit('select-bilibili', $event)" @clear-local="emit('clear-bilibili-local')" />
 

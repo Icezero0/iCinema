@@ -93,6 +93,17 @@ export type RoomJoinRequestListResponse = {
 };
 
 export type RoomVideoSourceType = "external_url" | "local_file" | "omofun" | "bilibili";
+export type RoomBilibiliResolution = { bvid: string; page: number; cid: number | null };
+
+export async function getRoomBilibiliResolution(roomId: number) {
+  const { data } = await http.get<RoomBilibiliResolution | null>(`/rooms/${roomId}/bilibili-resolution`);
+  return data;
+}
+
+export async function saveRoomBilibiliResolution(roomId: number, value: RoomBilibiliResolution) {
+  const { data } = await http.put<RoomBilibiliResolution>(`/rooms/${roomId}/bilibili-resolution`, value);
+  return data;
+}
 export type RoomSyncPolicy = "auto_sync" | "disabled";
 export type RoomActiveSyncPermission =
   | "owner_only"

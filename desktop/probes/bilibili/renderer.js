@@ -1,3 +1,5 @@
+import { DanmakuOverlay } from './danmaku-overlay.js'
+
 const video = document.getElementById('video')
 const statusNode = document.getElementById('status')
 const titleNode = document.getElementById('video-title')
@@ -10,6 +12,94 @@ const benchmarkButton = document.getElementById('benchmark')
 const benchmarkNode = document.getElementById('benchmark-result')
 const sourceNode = document.getElementById('source-overview')
 const MAX_BUFFER_AHEAD_SECONDS = 300
+const danmaku = new DanmakuOverlay(document.getElementById('danmaku-canvas'), video)
+const danmakuStatus = document.getElementById('danmaku-status')
+const danmakuSegments = new Map()
+const danmakuPending = new Set()
+const danmakuRetryAt = new Map()
+let danmakuTarget = null
+let danmakuGeneration = 0
+
+function clearDanmaku() {
+  danmakuGeneration++
+  danmakuTarget = null
+  danmakuSegments.clear()
+  danmakuPending.clear()
+  danmakuRetryAt.clear()
+  danmaku.setComments([])
+  danmakuStatus.textContent = ''
+}
+
+async function loadDanmaku(index) {
+  if (!danmakuTarget || danmakuSegments.has(index) || danmakuPending.has(index) ||
+      danmakuPending.size >= 2 || Date.now() < (danmakuRetryAt.get(index) || 0)) return
+  const generation = danmakuGeneration
+  danmakuPending.add(index)
+  danmakuStatus.textContent = `正在加载弹幕 · 第 ${index} 段`
+  try {
+    const result = await window.desktopProbe.danmaku(index)
+    if (generation !== danmakuGeneration || result.cid !== danmakuTarget?.cid) return
+    danmakuSegments.set(index, result)
+    if (danmakuSegments.size > 6) {
+      const current = Math.floor(video.currentTime / 360) + 1
+      const farthest = [...danmakuSegments.keys()].sort((a, b) => Math.abs(b - current) - Math.abs(a - current))[0]
+      danmakuSegments.delete(farthest)
+    }
+    const segments = [...danmakuSegments.values()]
+    danmaku.setComments(segments.flatMap(segment => segment.comments), danmakuTarget.cid)
+    const count = segments.reduce((sum, segment) => sum + segment.comments.length, 0)
+    const skipped = segments.reduce((sum, segment) => sum + segment.skipped, 0)
+    danmakuStatus.textContent = result.closed ? '该视频已关闭弹幕' :
+      `已加载 ${count} 条普通弹幕 · ${segments.length} 段${skipped ? ` · 跳过 ${skipped} 条特殊弹幕` : ''}`
+  } catch (error) {
+    if (generation === danmakuGeneration) {
+      danmakuRetryAt.set(index, Date.now() + 10000)
+      danmakuStatus.textContent = `弹幕加载失败：${errorText(error)}。可点击重新加载，视频播放不受影响。`
+    }
+  } finally {
+    if (generation === danmakuGeneration) danmakuPending.delete(index)
+  }
+}
+
+function ensureDanmaku() {
+  if (!danmakuTarget || !danmaku.enabled) return
+  const time = video.currentTime || 0
+  const last = Math.ceil(danmakuTarget.duration / 360)
+  for (const index of new Set([Math.floor(Math.max(0, time - 8) / 360) + 1,
+    Math.floor(time / 360) + 1, Math.floor((time + 30) / 360) + 1])) {
+    if (index <= last) void loadDanmaku(index)
+  }
+}
+
+document.getElementById('danmaku-toggle').addEventListener('click', event => {
+  danmaku.configure({ enabled: !danmaku.enabled })
+  event.currentTarget.textContent = danmaku.enabled ? '弹幕：开' : '弹幕：关'
+  event.currentTarget.setAttribute('aria-pressed', String(danmaku.enabled))
+  ensureDanmaku()
+})
+document.getElementById('danmaku-opacity').addEventListener('input', event => {
+  danmaku.configure({ opacity: Number(event.target.value) / 100 })
+})
+document.getElementById('danmaku-density').addEventListener('input', event => {
+  const percent = Number(event.target.value)
+  document.getElementById('danmaku-density-value').textContent = `${percent}%`
+  danmaku.configure({ density: percent / 100 })
+})
+document.getElementById('danmaku-size').addEventListener('change', event => {
+  danmaku.configure({ scale: Number(event.target.value) })
+})
+document.getElementById('danmaku-area').addEventListener('change', event => {
+  danmaku.configure({ area: Number(event.target.value) })
+})
+document.getElementById('danmaku-retry').addEventListener('click', () => {
+  danmakuSegments.clear(); danmakuRetryAt.clear(); danmaku.setComments([]); ensureDanmaku()
+})
+document.getElementById('fullscreen').addEventListener('click', () => run(async () => {
+  if (document.fullscreenElement) await document.exitFullscreen()
+  else await document.getElementById('player-stage').requestFullscreen()
+}))
+video.addEventListener('timeupdate', ensureDanmaku)
+video.addEventListener('seeked', ensureDanmaku)
 let player
 let manifestUrl
 let localSchemeRegistered = false
@@ -61,6 +151,7 @@ document.getElementById('check').addEventListener('click', () => run(async () =>
 }))
 
 document.getElementById('logout').addEventListener('click', () => run(async () => {
+  clearDanmaku()
   if (player) await player.unload()
   if (manifestUrl) URL.revokeObjectURL(manifestUrl)
   manifestUrl = undefined
@@ -77,6 +168,8 @@ document.getElementById('logout').addEventListener('click', () => run(async () =
 resolveButton.addEventListener('click', () => run(async () => {
   resolveButton.disabled = true
   try {
+    clearDanmaku()
+    const generation = danmakuGeneration
     setStatus('正在用本机登录态解析 B 站视频…')
     if (player) await player.unload()
     if (manifestUrl) URL.revokeObjectURL(manifestUrl)
@@ -96,6 +189,9 @@ resolveButton.addEventListener('click', () => run(async () => {
       document.getElementById('video-input').value,
       Number(document.getElementById('quality').value)
     )
+    if (generation !== danmakuGeneration) return
+    danmakuTarget = { cid: result.cid, duration: result.duration }
+    ensureDanmaku()
     titleNode.textContent = `${result.title} · BV ${result.bvid} · P${result.page} · 画质 ${result.quality}`
     sourceNode.textContent = result.videoTracks.map(track =>
       `${track.selected ? '当前 ' : ''}${track.quality} · ${track.codec} · ${(track.bandwidth / 1e6).toFixed(1)} Mbps · ` +
@@ -274,6 +370,8 @@ setInterval(async () => {
 }, 1000)
 
 window.addEventListener('beforeunload', () => {
+  clearDanmaku()
+  danmaku.destroy()
   if (manifestUrl) URL.revokeObjectURL(manifestUrl)
   player?.destroy()
 })

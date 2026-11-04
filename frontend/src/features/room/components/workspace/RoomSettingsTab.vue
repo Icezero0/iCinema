@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from "vue";
+import { equalBilibiliDanmaku, type BilibiliDanmakuSettings } from "@/features/room/composables/useBilibiliDanmakuSettings";
 import { useI18n } from "vue-i18n";
 import type {
   Room,
@@ -14,6 +15,7 @@ import RoomSettingsPanel from "@/features/room/components/RoomSettingsPanel.vue"
 
 const props = defineProps<{
   room: Room;
+  bilibiliDanmakuAvailable?: boolean;
   roomSettings?: RoomSettings | null;
   settingsLoading?: boolean;
   settingsError?: string;
@@ -25,10 +27,12 @@ const props = defineProps<{
   danmakuEnabled: boolean;
   danmakuOpacity: number;
   danmakuSpeed: number;
+  bilibiliDanmaku: BilibiliDanmakuSettings;
 }>();
 
 const emit = defineEmits<{
   save: [payload: RoomSettingsSavePayload];
+  reloadBilibiliDanmaku: [];
 }>();
 
 type RoomSettingsSavePayload = {
@@ -42,6 +46,7 @@ type RoomSettingsSavePayload = {
   danmakuEnabled: boolean;
   danmakuOpacity: number;
   danmakuSpeed: number;
+  bilibiliDanmaku: BilibiliDanmakuSettings;
 };
 
 const { t } = useI18n();
@@ -57,6 +62,7 @@ type RoomSettingsDraft = {
   danmakuEnabled: boolean;
   danmakuOpacity: number;
   danmakuSpeed: number;
+  bilibiliDanmaku: BilibiliDanmakuSettings;
 };
 
 type RoomSettingsDraftKey = keyof RoomSettingsDraft;
@@ -76,6 +82,7 @@ const draft = reactive<RoomSettingsDraft>({
   danmakuEnabled: props.danmakuEnabled,
   danmakuOpacity: props.danmakuOpacity,
   danmakuSpeed: props.danmakuSpeed,
+  bilibiliDanmaku: { ...props.bilibiliDanmaku },
 });
 const dirty = reactive<Record<RoomSettingsDraftKey, boolean>>({
   name: false,
@@ -88,6 +95,7 @@ const dirty = reactive<Record<RoomSettingsDraftKey, boolean>>({
   danmakuEnabled: false,
   danmakuOpacity: false,
   danmakuSpeed: false,
+  bilibiliDanmaku: false,
 });
 
 const hasLoadedRoomSettings = computed(() => Boolean(props.roomSettings));
@@ -102,6 +110,7 @@ const saved = computed<RoomSettingsDraft>(() => ({
   danmakuEnabled: props.danmakuEnabled,
   danmakuOpacity: props.danmakuOpacity,
   danmakuSpeed: props.danmakuSpeed,
+  bilibiliDanmaku: { ...props.bilibiliDanmaku },
 }));
 
 const hasRoomInfoChanges = computed(() =>
@@ -123,7 +132,8 @@ const hasLocalChanges = computed(() =>
   draft.localSyncStrategy !== saved.value.localSyncStrategy ||
   draft.danmakuEnabled !== saved.value.danmakuEnabled ||
   draft.danmakuOpacity !== saved.value.danmakuOpacity ||
-  draft.danmakuSpeed !== saved.value.danmakuSpeed);
+  draft.danmakuSpeed !== saved.value.danmakuSpeed ||
+  !equalBilibiliDanmaku(draft.bilibiliDanmaku, saved.value.bilibiliDanmaku));
 const hasChanges = computed(() =>
   hasRoomInfoChanges.value || hasRoomSettingsChanges.value || hasLocalChanges.value);
 const actionsDisabled = computed(() => !hasChanges.value || props.settingsSaving);
@@ -146,10 +156,12 @@ function save() {
     danmakuEnabled: draft.danmakuEnabled,
     danmakuOpacity: draft.danmakuOpacity,
     danmakuSpeed: draft.danmakuSpeed,
+    bilibiliDanmaku: { ...draft.bilibiliDanmaku },
   });
 }
 
 function isDraftFieldSaved(key: RoomSettingsDraftKey) {
+  if (key === "bilibiliDanmaku") return equalBilibiliDanmaku(draft.bilibiliDanmaku, saved.value.bilibiliDanmaku);
   if (key === "name") return draft.name.trim() === saved.value.name;
   return draft[key] === saved.value[key];
 }
@@ -209,6 +221,7 @@ watch(
     reconcileDraftField("danmakuSpeed");
   },
 );
+watch(() => props.bilibiliDanmaku, () => reconcileDraftField("bilibiliDanmaku"), { deep: true });
 </script>
 
 <template>
@@ -230,6 +243,10 @@ watch(
         :danmaku-enabled="draft.danmakuEnabled"
         :danmaku-opacity="draft.danmakuOpacity"
         :danmaku-speed="draft.danmakuSpeed"
+        :bilibili-danmaku="draft.bilibiliDanmaku"
+        :bilibili-danmaku-available="bilibiliDanmakuAvailable"
+        @update:bilibili-danmaku="setDraftField('bilibiliDanmaku', $event)"
+        @reload-bilibili-danmaku="emit('reloadBilibiliDanmaku')"
         @update:room-name="setDraftField('name', $event)"
         @update:visibility="setDraftField('visibility', $event)"
         @update:join-audit-mode="setDraftField('joinAuditMode', $event)"

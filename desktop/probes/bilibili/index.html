@@ -23,6 +23,16 @@
       #benchmark-result { color: #aeb4d0; font-variant-numeric: tabular-nums; white-space: pre-wrap; line-height: 1.6; }
       #media-traffic { color: #aeb4d0; font-variant-numeric: tabular-nums; white-space: pre-wrap; line-height: 1.6; overflow-wrap: anywhere; }
       #source-overview { color: #aeb4d0; font-variant-numeric: tabular-nums; white-space: pre-wrap; line-height: 1.5; max-height: 160px; overflow-y: auto; }
+      .playerStage { position: relative; background: #000; border-radius: 10px; overflow: hidden; }
+      #danmaku-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .playerStage:fullscreen { width: 100vw; height: 100vh; border-radius: 0; }
+      .playerStage:fullscreen video { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+      #danmaku-status { color: #aeb4d0; font-size: 13px; }
+      .danmakuControls { align-items: center; font-size: 13px; }
+      .danmakuControls label { display: flex; align-items: center; gap: 6px; }
+      .danmakuControls input { flex: none; width: 100px; min-width: 0; padding: 0; accent-color: #8195ff; }
+      #danmaku-toggle[aria-pressed="true"] { border-color: #8195ff; }
+      #danmaku-density-value { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
     </style>
   </head>
   <body>
@@ -45,7 +55,20 @@
     <div id="status" role="status" aria-live="polite">正在检查登录状态…</div>
     <div class="row"><span id="video-title"></span></div>
     <div id="source-overview"></div>
-    <video id="video" controls playsinline></video>
+    <div class="playerStage" id="player-stage">
+      <video id="video" controls controlslist="nofullscreen" playsinline></video>
+      <canvas id="danmaku-canvas" aria-hidden="true"></canvas>
+    </div>
+    <div class="row danmakuControls">
+      <button id="danmaku-toggle" aria-pressed="true">弹幕：开</button>
+      <label>弹幕密度<input id="danmaku-density" type="range" min="0" max="100" step="1" value="100" /><output id="danmaku-density-value" for="danmaku-density">100%</output></label>
+      <label>不透明度<input id="danmaku-opacity" type="range" min="20" max="100" value="85" /></label>
+      <label>字号<select id="danmaku-size"><option value="0.8">小</option><option value="1" selected>标准</option><option value="1.2">大</option></select></label>
+      <label>显示区域<select id="danmaku-area"><option value="0.25">四分之一</option><option value="0.5" selected>半屏</option><option value="1">全屏</option></select></label>
+      <button id="danmaku-retry">重新加载弹幕</button>
+      <button id="fullscreen">全屏（含弹幕）</button>
+    </div>
+    <div id="danmaku-status" role="status"></div>
     <div class="row">
       <button id="seek" disabled>跳转 +10 秒</button>
       <button id="rate" disabled>切换 1× / 1.5×</button>
@@ -55,6 +78,6 @@
     <div id="metrics" aria-live="off"></div>
     <div id="media-traffic" aria-live="off"></div>
     <script src="/shaka.js"></script>
-    <script src="/renderer.js"></script>
+    <script type="module" src="/renderer.js"></script>
   </body>
 </html>

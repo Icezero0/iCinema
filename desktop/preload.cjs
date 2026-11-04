@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('icinemaBilibili', {
   logout: token => ipcRenderer.invoke('bilibili:logout', token),
   videoInfo: (token, bvid) => ipcRenderer.invoke('bilibili:video-info', token, bvid),
   resolve: (token, bvid, cid) => ipcRenderer.invoke('bilibili:resolve', token, bvid, cid),
+  danmaku: (token, cid, index) => ipcRenderer.invoke('bilibili:danmaku', token, cid, index),
   onLoginComplete: callback => {
     const listener = (_event, payload) => callback(payload)
     ipcRenderer.on('bilibili:login-complete', listener)

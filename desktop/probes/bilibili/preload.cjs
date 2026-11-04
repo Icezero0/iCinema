@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('desktopProbe', {
     return () => ipcRenderer.off('probe:login-success', listener)
   },
   resolve: (input, quality) => ipcRenderer.invoke('probe:resolve', input, quality),
+  danmaku: index => ipcRenderer.invoke('probe:danmaku', index),
   benchmarkVideo: () => ipcRenderer.invoke('probe:benchmark'),
   traffic: () => ipcRenderer.invoke('probe:traffic'),
   logout: () => ipcRenderer.invoke('probe:logout')

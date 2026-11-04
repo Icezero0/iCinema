@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, net, protocol, session } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
+const { decodeDanmakuSegment, danmakuPath } = require('./danmaku.cjs')
 const {
   parseVideoInput, candidateUrls, describeVideoTracks, pickTracks, mediaToken, benchmarkRanges, fastestMediaProbe, nextMediaCandidate, checkedMediaStream, buildMpd
 } = require('./bilibili.cjs')
@@ -17,6 +18,7 @@ let loginWindow
 let mainWindow
 let loginCheckTimer
 let authGeneration = 0
+let currentDanmaku = null
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'icinema-probe',
@@ -29,7 +31,7 @@ function assertAppFrame(event) {
   }
 }
 
-function apiJson(pathname) {
+function apiJson(pathname, binary = false) {
   return new Promise((resolve, reject) => {
     const request = net.request({
       url: `https://api.bilibili.com${pathname}`,
@@ -38,7 +40,7 @@ function apiJson(pathname) {
       redirect: 'error'
     })
     request.setHeader('Referer', 'https://www.bilibili.com/')
-    request.setHeader('Accept', 'application/json')
+    request.setHeader('Accept', binary ? 'application/octet-stream' : 'application/json')
     let complete = false
     const timer = setTimeout(() => request.abort(), 15000)
     const finish = (error, result) => {
@@ -69,9 +71,18 @@ function apiJson(pathname) {
           return
         }
         try {
-          const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+          const body = Buffer.concat(chunks)
+          if (binary && !String(response.headers['content-type'] ?? '').includes('json')) {
+            finish(null, body)
+            return
+          }
+          const parsed = JSON.parse(body.toString('utf8'))
           if (parsed.code !== 0) {
             finish(new Error(`B 站 API 业务码 ${parsed.code}: ${String(parsed.message ?? '').slice(0, 100)}`))
+            return
+          }
+          if (binary) {
+            finish(new Error('B 站未返回弹幕二进制数据'))
             return
           }
           finish(null, parsed.data)
@@ -198,6 +209,7 @@ async function chooseMediaUrl(track) {
 
 async function resolveVideo(input, requestedQuality) {
   const startedAt = performance.now()
+  const generation = authGeneration
   const maxQuality = Number(requestedQuality)
   if (![32, 64, 80].includes(maxQuality)) throw new Error('画质上限无效')
   const status = await loginStatus()
@@ -216,7 +228,9 @@ async function resolveVideo(input, requestedQuality) {
   const duration = Number(selectedPage.duration) || Number(data.timelength) / 1000
   const mpd = buildMpd(tracks, duration, tokens)
 
+  if (generation !== authGeneration) throw new Error('登录状态已变化，请重新解析')
   mediaEntries.clear()
+  currentDanmaku = { cid: Number(selectedPage.cid), duration, cache: new Map() }
   mediaTraces.length = 0
   currentVideoToken = tokens.video
   const expiresAt = Date.now() + 10 * 60 * 1000
@@ -410,6 +424,7 @@ async function appResponse(request) {
     '/': ['index.html', 'text/html; charset=utf-8'],
     '/index.html': ['index.html', 'text/html; charset=utf-8'],
     '/renderer.js': ['renderer.js', 'text/javascript; charset=utf-8'],
+    '/danmaku-overlay.js': ['../../../frontend/src/features/room/danmaku/bilibiliRenderer.js', 'text/javascript; charset=utf-8'],
     '/shaka.js': ['node_modules/shaka-player/dist/shaka-player.compiled.js', 'text/javascript; charset=utf-8']
   }
   const selected = staticFiles[url.pathname]
@@ -440,6 +455,22 @@ app.whenReady().then(() => {
     return status
   })
   ipcMain.handle('probe:resolve', (event, input, quality) => { assertAppFrame(event); return resolveVideo(input, quality) })
+  ipcMain.handle('probe:danmaku', async (event, index) => {
+    assertAppFrame(event)
+    const target = currentDanmaku
+    const generation = authGeneration
+    if (!target) throw new Error('请先解析视频')
+    const pathname = danmakuPath(target.cid, index, target.duration)
+    if (!target.cache.has(index)) {
+      const loading = apiJson(pathname, true).then(bytes => {
+        if (currentDanmaku !== target || authGeneration !== generation) throw new Error('视频已切换')
+        return { cid: target.cid, index, bytes: bytes.length, ...decodeDanmakuSegment(bytes) }
+      }).catch(error => { target.cache.delete(index); throw error })
+      target.cache.set(index, loading)
+      if (target.cache.size > 6) target.cache.delete(target.cache.keys().next().value)
+    }
+    return target.cache.get(index)
+  })
   ipcMain.handle('probe:benchmark', event => { assertAppFrame(event); return benchmarkVideo() })
   ipcMain.handle('probe:traffic', event => {
     assertAppFrame(event)
@@ -455,6 +486,7 @@ app.whenReady().then(() => {
   ipcMain.handle('probe:logout', async event => {
     assertAppFrame(event)
     authGeneration += 1
+    currentDanmaku = null
     mediaEntries.clear()
     mediaTraces.length = 0
     currentVideoToken = undefined

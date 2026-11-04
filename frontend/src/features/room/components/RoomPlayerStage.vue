@@ -15,6 +15,8 @@ import type { BilibiliLocalMedia } from "@/infra/bilibili-desktop";
 import ChatComposer from "@/features/chat/components/ChatComposer.vue";
 import type { ChatSegment } from "@/features/chat/types";
 import ChatDanmakuOverlay from "@/features/room/components/danmaku/ChatDanmakuOverlay.vue";
+import BilibiliDanmakuOverlay from "@/features/room/components/danmaku/BilibiliDanmakuOverlay.vue";
+import type { BilibiliDanmakuSettings } from '@/features/room/composables/useBilibiliDanmakuSettings';
 import type { ChatDanmakuItem } from "@/features/room/danmaku/types";
 import { toMediaEngineLoadInput } from "@/features/room/video/mediaEngineTypes";
 import { useRoomMediaEngine } from "@/features/room/video/useRoomMediaEngine";
@@ -43,6 +45,7 @@ const props = defineProps<{
   danmakuItems: ChatDanmakuItem[];
   danmakuOpacity: number;
   danmakuSpeed: number;
+  bilibiliDanmakuSettings: BilibiliDanmakuSettings;
   chatSendLabel?: string;
   chatSending?: boolean;
   sendChatMessage?: (segments: ChatSegment[]) => Promise<void> | void;
@@ -64,6 +67,7 @@ const emit = defineEmits<{
 }>();
 
 const shellRef = ref<HTMLElement | null>(null);
+const bilibiliDanmakuRef = ref<{ reload: () => void } | null>(null);
 const isVideoFullscreen = ref(false);
 const controlsVisible = ref(false);
 const pointerIdle = ref(false);
@@ -340,6 +344,7 @@ function setPlaybackRate(rate: number) {
 }
 
 defineExpose({
+  reloadBilibiliDanmaku: () => bilibiliDanmakuRef.value?.reload(),
   waitForSourceLoad,
   setPlaybackRate,
   playVideo,
@@ -388,6 +393,9 @@ defineExpose({
         @ended="player.handleVideoEvent('ended')"
         @error="player.handleVideoError"
       />
+
+      <BilibiliDanmakuOverlay v-if="sourceType === 'bilibili' && localBilibili && !sourceError"
+        ref="bilibiliDanmakuRef" :media="localBilibili" :video="videoRef" :settings="bilibiliDanmakuSettings" />
 
       <ChatDanmakuOverlay
         v-if="danmakuItems.length > 0"

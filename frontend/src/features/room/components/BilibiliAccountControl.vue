@@ -11,8 +11,9 @@ import BaseCard from "@/ui/base/BaseCard.vue";
 import AppIcon from "@/ui/base/AppIcon.vue";
 import { useToastsStore } from "@/stores/toasts.store";
 import { extractBilibiliVideoInput } from "@/features/room/video/bilibiliBvid";
+import { getRoomBilibiliResolution, saveRoomBilibiliResolution, type RoomBilibiliResolution } from "@/infra/api/rooms.api";
 
-const props = defineProps<{ active: boolean; canSelect: boolean }>();
+const props = defineProps<{ roomId: number; active: boolean; canSelect: boolean }>();
 const emit = defineEmits<{
   (e: "select-bilibili", value: { bvid: string; cid: number; page: number; mpd: string; duration: number }): void;
   (e: "clear-local"): void;
@@ -34,6 +35,9 @@ const statusChecked = ref(false);
 let requestId = 0;
 let videoInfoRequestId = 0;
 let pageLoadRequestId = 0;
+let historyRequestId = 0;
+let historyRestored = false;
+let historyLoading = false;
 
 function formatDuration(seconds: number) {
   const total = Math.max(0, Math.floor(seconds));
@@ -57,13 +61,13 @@ async function loadPage(page: number) {
   if (!part || !bilibiliDesktop || !status.value?.loggedIn || !props.canSelect) return;
   const id = ++pageLoadRequestId;
   const bvid = videoInfo.value!.bvid;
-  selectedPage.value = page;
   loadingPage.value = page;
   try {
     const { token, userId } = await currentAccount();
     const result = await bilibiliDesktop.resolve(token, bvid, part.cid);
     if (id !== pageLoadRequestId || auth.me?.id !== userId || !status.value?.loggedIn ||
       videoInfo.value?.bvid !== bvid) return;
+    selectedPage.value = page;
     emit("select-bilibili", result);
   } catch {
     if (id === pageLoadRequestId) {
@@ -79,7 +83,7 @@ function updateVideoInput(value: string) {
   clearVideoInfo();
 }
 
-async function parseVideoInput() {
+async function parseVideoInput(restore?: RoomBilibiliResolution) {
   if (!status.value?.loggedIn || !bilibiliDesktop || videoInfoPending.value) return;
   const parsed = extractBilibiliVideoInput(videoInput.value);
   if (!parsed) {
@@ -95,14 +99,44 @@ async function parseVideoInput() {
     const result = await bilibiliDesktop.videoInfo(token, parsed.bvid);
     if (id !== videoInfoRequestId || auth.me?.id !== userId || !status.value?.loggedIn) return;
     videoInfo.value = result;
-    selectedPage.value = result.pages.some(part => part.page === parsed.page)
-      ? parsed.page : result.pages[0]?.page ?? 1;
+    const restoredPart = restore?.cid ? result.pages.find(part => part.cid === restore.cid) : undefined;
+    const page = restoredPart?.page ?? restore?.page ?? parsed.page;
+    selectedPage.value = result.pages.some(part => part.page === page)
+      ? page : result.pages[0]?.page ?? 1;
+    if (!restore && props.canSelect) {
+      try {
+        await saveRoomBilibiliResolution(props.roomId, { bvid: result.bvid, page: selectedPage.value,
+          cid: result.pages.find(part => part.page === selectedPage.value)?.cid ?? null });
+      } catch {
+        toasts.push({ message: t("room.sourcePanel.bilibiliHistorySaveFailed"), tone: "danger" });
+      }
+    }
   } catch {
     if (id === videoInfoRequestId) {
       toasts.push({ message: t("room.sourcePanel.bilibiliVideoInfoFailed"), tone: "danger" });
     }
   } finally {
     if (id === videoInfoRequestId) videoInfoPending.value = false;
+  }
+}
+
+async function restoreRoomVideo() {
+  if (!props.active || !status.value?.loggedIn || historyRestored || historyLoading || videoInput.value.trim()) return;
+  const id = ++historyRequestId;
+  const userId = auth.me?.id;
+  historyLoading = true;
+  try {
+    const saved = await getRoomBilibiliResolution(props.roomId);
+    if (id !== historyRequestId || userId !== auth.me?.id || !status.value?.loggedIn) return;
+    historyRestored = true;
+    if (saved && !videoInput.value.trim()) {
+      videoInput.value = saved.bvid;
+      await parseVideoInput(saved);
+    }
+  } catch {
+    if (id === historyRequestId) toasts.push({ message: t("room.sourcePanel.bilibiliHistoryLoadFailed"), tone: "danger" });
+  } finally {
+    if (id === historyRequestId) historyLoading = false;
   }
 }
 
@@ -126,6 +160,9 @@ async function refreshStatus() {
     status.value = result;
     if (result.loggedIn) loginWindowOpen.value = false;
     else {
+      historyRequestId++;
+      historyLoading = false;
+      historyRestored = false;
       emit("clear-local");
       clearVideoInfo();
       videoInput.value = "";
@@ -162,6 +199,9 @@ async function logout() {
     if (auth.me?.id === userId) {
       status.value = result;
       emit("clear-local");
+      historyRequestId++;
+      historyLoading = false;
+      historyRestored = false;
       loginWindowOpen.value = false;
       videoInput.value = "";
       clearVideoInfo();
@@ -188,6 +228,9 @@ watch(() => auth.me?.id, () => {
   pending.value = false;
   failed.value = false;
   loginWindowOpen.value = false;
+  historyRequestId++;
+  historyLoading = false;
+  historyRestored = false;
   videoInput.value = "";
   clearVideoInfo();
   if (props.active && auth.me?.id != null) void refreshStatus();
@@ -197,10 +240,13 @@ watch(() => props.active, active => {
   if (active && auth.me?.id != null && !statusChecked.value) void refreshStatus();
 }, { immediate: true });
 
+watch(() => [props.active, status.value?.loggedIn], () => { void restoreRoomVideo(); });
+
 onBeforeUnmount(() => {
   requestId++;
   videoInfoRequestId++;
   pageLoadRequestId++;
+  historyRequestId++;
   unsubscribe?.();
 });
 </script>
@@ -230,7 +276,7 @@ onBeforeUnmount(() => {
         </BaseButton>
       </div>
     </div>
-    <form class="videoInputRow" @submit.prevent="parseVideoInput">
+    <form class="videoInputRow" @submit.prevent="parseVideoInput()">
       <BaseInput :model-value="videoInput" :aria-label="t('room.sourcePanel.bilibiliVideoInput')"
         :placeholder="t('room.sourcePanel.bilibiliVideoInput')" :disabled="!status?.loggedIn"
         @update:model-value="updateVideoInput" />

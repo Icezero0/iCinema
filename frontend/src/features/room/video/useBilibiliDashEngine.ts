@@ -80,6 +80,11 @@ export function useBilibiliDashEngine(core: NativeVideoCore) {
       const instance = new library.Player();
       player = instance;
       await instance.attach(video);
+      instance.getNetworkingEngine()?.registerRequestFilter((type, request) => {
+        if (type === library.net.NetworkingEngine.RequestType.SEGMENT) {
+          request.headers["X-ICinema-Playback-Rate"] = String(video.playbackRate || 1);
+        }
+      });
       core.setStallingRecoveryHandler(() => {
         retryUntilProgress(instance);
         return player === instance;

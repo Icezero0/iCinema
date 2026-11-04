@@ -52,6 +52,7 @@ for (const file of [
   'bilibili-login.cjs',
   'bilibili-media.cjs',
   'bilibili-playback.cjs',
+  'bilibili-danmaku.cjs',
   'preload.cjs'
 ]) {
   fs.copyFileSync(path.join(desktopDir, file), path.join(appDir, file))

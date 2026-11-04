@@ -12,6 +12,7 @@ const { version } = require('./package.json')
 const { setupBilibiliLogin } = require('./bilibili-login.cjs')
 const { createBilibiliSessionStore } = require('./bilibili-session-store.cjs')
 const { setupBilibiliPlayback } = require('./bilibili-playback.cjs')
+const { setupBilibiliDanmaku } = require('./bilibili-danmaku.cjs')
 const { bilibiliVideoInfoFromView } = require('./bilibili-video.cjs')
 
 const bundled = app.isPackaged || process.argv.includes('--bundled')
@@ -146,13 +147,17 @@ app.whenReady().then(() => {
   }
   credentialStore = createBilibiliSessionStore({ session, safeStorage, storagePath })
   let bilibiliPlayback
+  let bilibiliDanmaku
   const bilibiliAuth = setupBilibiliLogin({
     ipcMain, net, BrowserWindow, appOrigin, apiOrigin: bilibiliApiOrigin, credentialStore,
-    onLogout: userId => bilibiliPlayback?.clearUser(userId)
+    onLogout: userId => { bilibiliPlayback?.clearUser(userId); bilibiliDanmaku?.clearUser(userId) }
   })
   bilibiliPlayback = setupBilibiliPlayback({
     ipcMain, session, net, protocol, appOrigin,
     bilibiliVideoInfoFromView, ...bilibiliAuth
+  })
+  bilibiliDanmaku = setupBilibiliDanmaku({
+    ipcMain, appOrigin, ...bilibiliAuth, getResolvedVideo: bilibiliPlayback.getResolvedVideo
   })
   mainWindow = createWindow()
   app.on('activate', () => {

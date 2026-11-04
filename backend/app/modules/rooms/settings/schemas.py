@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.rooms.constants import (
     RoomActiveSyncPermission,
@@ -12,6 +12,14 @@ class RoomSettingsPatch(BaseModel):
     sync_policy: RoomSyncPolicy | None = None
     active_sync_permission: RoomActiveSyncPermission | None = None
     seek_auto_pause: bool | None = None
+
+
+class BilibiliResolution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bvid: str = Field(pattern=r"^BV[0-9A-Za-z]{10}$")
+    page: int = Field(default=1, ge=1, le=10000)
+    cid: int | None = Field(default=None, gt=0, le=9007199254740991)
 
 
 class RoomSettingsResponse(BaseModel):

@@ -28,6 +28,13 @@ export type BilibiliLocalMedia = Readonly<{
   mpd: string;
 }>;
 
+export type BilibiliDanmakuComment = {
+  id: string; time: number; mode: number; size: number; color: number; text: string;
+};
+export type BilibiliDanmakuSegment = {
+  cid: number; index: number; comments: BilibiliDanmakuComment[]; skipped: number; closed: boolean;
+};
+
 declare global {
   interface Window {
     icinemaBilibili?: Readonly<{
@@ -36,6 +43,7 @@ declare global {
       logout: (accessToken: string) => Promise<BilibiliLoginStatus>;
       videoInfo: (accessToken: string, bvid: string) => Promise<BilibiliVideoInfo>;
       resolve: (accessToken: string, bvid: string, cid: number) => Promise<BilibiliLocalMedia>;
+      danmaku: (accessToken: string, cid: number, index: number) => Promise<BilibiliDanmakuSegment>;
       onLoginComplete: (callback: (event: { userId: number }) => void) => () => void;
     }>;
   }
