@@ -3,13 +3,17 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
-*.env
 *.egg
 *.egg-info/
 
 # Virtual environments
 venv/
 .env/
+
+# Environment files
+*.env
+.env.*
+!.env.example
 
 # Docker
 *.log

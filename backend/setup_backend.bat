@@ -39,9 +39,9 @@ REM -------------------------------------------------
 REM 3. Initialize .env
 REM -------------------------------------------------
 if not exist .env (
-    if exist .env.development (
-        echo [INFO] .env not found, copying from .env.development...
-        copy /Y .env.development .env >nul
+    if exist .env.example (
+        echo [INFO] .env not found, copying from .env.example...
+        copy /Y .env.example .env >nul
         if errorlevel 1 (
             echo [ERROR] Failed to initialize .env
             pause
@@ -49,7 +49,7 @@ if not exist .env (
         )
         echo [INFO] .env created
     ) else (
-        echo [WARN] Neither .env nor .env.development was found
+        echo [WARN] Neither .env nor .env.example was found
     )
 ) else (
     echo [INFO] .env already exists, skip initialization

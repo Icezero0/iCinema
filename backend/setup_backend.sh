@@ -43,12 +43,12 @@ fi
 # 3. Initialize .env
 # -------------------------------------------------
 if [ ! -f .env ]; then
-  if [ -f .env.development ]; then
-    echo "[INFO] .env not found, copying from .env.development..."
-    cp .env.development .env
+  if [ -f .env.example ]; then
+    echo "[INFO] .env not found, copying from .env.example..."
+    cp .env.example .env
     echo "[INFO] .env created"
   else
-    echo "[WARN] Neither .env nor .env.development was found"
+    echo "[WARN] Neither .env nor .env.example was found"
   fi
 else
   echo "[INFO] .env already exists, skip initialization"
