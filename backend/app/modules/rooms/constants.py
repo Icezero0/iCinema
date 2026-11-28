@@ -36,6 +36,7 @@ class RoomVideoSourceType(StrEnum):
     LOCAL_FILE = "local_file"
     OMOFUN = "omofun"
     BILIBILI = "bilibili"
+    JULIANG = "juliang"
 
 
 class RoomSyncPolicy(StrEnum):

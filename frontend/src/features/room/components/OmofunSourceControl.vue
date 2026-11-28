@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Translation, useI18n } from 'vue-i18n';
 import { onClickOutside } from '@vueuse/core';
-import { QuestionMarkCircleIcon } from '@heroicons/vue/24/outline';
+import { QuestionMarkCircleIcon, XMarkIcon } from '@heroicons/vue/24/outline';
 import { omofunConfig } from '@/config/omofun';
 import BaseIconButton from '@/ui/base/BaseIconButton.vue';
 import AppIcon from '@/ui/base/AppIcon.vue';
@@ -159,7 +159,11 @@ onBeforeUnmount(() => { alive = false; generation++; clearTimeout(timer); emit('
     </div>
     <BaseDialog v-model="dialogOpen" content-height :max-width="800" :z-index="120" :aria-label="t('omofun.openEpisodes')">
       <BaseCard class="episodeDialog">
-        <header><h2>{{ result?.snapshot?.title || t('omofun.openEpisodes') }}</h2><BaseButton @click="dialogOpen = false">{{ t('common.close') }}</BaseButton></header>
+        <header><h2>{{ result?.snapshot?.title || t('omofun.openEpisodes') }}</h2>
+          <BaseIconButton class="dialogClose" :aria-label="t('common.close')" :title="t('common.close')" @click="dialogOpen = false">
+            <AppIcon :icon="XMarkIcon" :size="22" />
+          </BaseIconButton>
+        </header>
         <p v-if="!result?.snapshot" role="status" class="status">{{ t(parsing ? 'omofun.states.parsing' : 'omofun.noEpisodesYet') }}</p>
         <template v-else>
           <div v-if="result.snapshot.description || workDetails.length || (result.snapshot.poster_url && !posterFailed)" class="workOverview">
@@ -238,6 +242,7 @@ onBeforeUnmount(() => { alive = false; generation++; clearTimeout(timer); emit('
 .workDetails dt { flex-shrink: 0; font-weight: 600; color: var(--c-text); }
 .workDetails dd { margin: 0; min-width: 0; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.dialogClose { flex-shrink: 0; }
 h2, h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .selectionCard { display: flex; flex-direction: column; gap: 14px; padding: 16px; margin-top: 16px; min-height: 0; box-sizing: border-box; overflow: hidden; }
 .selectionCard > h3 { flex: 0 0 auto; }

@@ -218,15 +218,16 @@ test('deferred player application includes time spent loading', async () => {
   assert.equal(rates[0], 1);
 });
 
-test('Omofun room source uses the URL engine while preserving the user-facing mode', () => {
+test('Omofun and resource room sources use the URL engine while preserving their user-facing modes', () => {
   const playback = useRoomPlaybackState({ roomId: ref(1), playerStageRef: ref(null), t: (key) => key });
-  playback.applyRealtimeVideoSource({ room_id: 1, source_type: 'omofun', file_hash: null,
-    external_url: 'https://media.example/episode.m3u8?token=1', source_revision: 7,
-    omofun: { work_id: '123', episode_id: 'ep1', line_id: 'line', cache_version: 3 } });
-  assert.equal(playback.playbackSourceType.value, 'omofun');
-  assert.deepEqual(toMediaEngineLoadInput(playback.playbackSourceType.value, playback.playbackSourceUrl.value, null), {
-    sourceType: 'external_url', externalUrl: 'https://media.example/episode.m3u8?token=1', localFile: null,
-  });
+  for (const source_type of ['omofun', 'juliang'] as const) {
+    playback.applyRealtimeVideoSource({ room_id: 1, source_type, file_hash: null,
+      external_url: 'https://media.example/episode.m3u8?token=1', source_revision: 7 });
+    assert.equal(playback.playbackSourceType.value, source_type);
+    assert.deepEqual(toMediaEngineLoadInput(playback.playbackSourceType.value, playback.playbackSourceUrl.value, null), {
+      sourceType: 'external_url', externalUrl: 'https://media.example/episode.m3u8?token=1', localFile: null,
+    });
+  }
   playback.applyRealtimeVideoSource({ room_id: 1, source_type: 'local_file', file_hash: 'abc', external_url: null });
   assert.equal(playback.playbackSourceUrl.value, '');
   assert.equal(toMediaEngineLoadInput('local_file', '', null), null);

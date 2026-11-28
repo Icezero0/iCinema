@@ -7,15 +7,17 @@ import {
   LinkIcon,
   FilmIcon,
   QuestionMarkCircleIcon,
+  RectangleStackIcon,
 } from "@heroicons/vue/24/outline";
 import AppIcon from "@/ui/base/AppIcon.vue";
 import BaseCard from "@/ui/base/BaseCard.vue";
 import OmofunSourceControl from './OmofunSourceControl.vue';
 import BilibiliAccountControl from './BilibiliAccountControl.vue';
 import BilibiliTvIcon from './BilibiliTvIcon.vue';
+import JuliangSourceControl from './JuliangSourceControl.vue';
 import { bilibiliDesktop } from '@/infra/bilibili-desktop';
 import type { BilibiliLocalMedia } from '@/infra/bilibili-desktop';
-import type { OmofunSelection } from '@/infra/realtime/roomRealtime';
+import type { OmofunSelection, JuliangSelection } from '@/infra/realtime/roomRealtime';
 import type { RoomVideoSourceType } from "@/infra/api/rooms.api";
 import {
   canUseFileSystemAccessPicker,
@@ -37,6 +39,7 @@ const props = defineProps<{
   hashProgress?: number | null;
   applying?: boolean;
   omofun?: OmofunSelection | null;
+  juliang?: JuliangSelection | null;
   sourceRevision?: number;
   closeKey?: number;
   forceBilibiliKey?: number;
@@ -50,6 +53,7 @@ const emit = defineEmits<{
   (e: "select-local-target-file", value: LocalFileSelection | null): void;
   (e: "apply"): void;
   (e: "select-omofun", selection: OmofunSelection, revision: number): void;
+  (e: "select-juliang", selection: JuliangSelection, revision: number): void;
   (e: "dialog-change", open: boolean): void;
   (e: "select-bilibili", value: BilibiliLocalMedia): void;
   (e: "clear-bilibili-local"): void;
@@ -61,12 +65,14 @@ const matchFileInputRef = ref<HTMLInputElement | null>(null);
 const targetFileInputRef = ref<HTMLInputElement | null>(null);
 const targetHelpOpen = ref(false);
 const bilibiliSelected = ref(props.sourceType === 'bilibili');
-const activeSourceTab = computed(() => bilibiliSelected.value ? 'bilibili' : props.sourceType);
-watch(() => props.roomId, () => { bilibiliSelected.value = props.sourceType === 'bilibili'; });
-watch(() => props.forceBilibiliKey, () => { bilibiliSelected.value = true; });
+const resourcesSelected = ref(props.sourceType === 'juliang');
+const activeSourceTab = computed(() => resourcesSelected.value ? 'resources' : bilibiliSelected.value ? 'bilibili' : props.sourceType);
+watch(() => props.roomId, () => { resourcesSelected.value = props.sourceType === 'juliang'; bilibiliSelected.value = props.sourceType === 'bilibili'; });
+watch(() => props.forceBilibiliKey, () => { resourcesSelected.value = false; bilibiliSelected.value = true; });
 watch(() => props.sourceType, (sourceType, previous) => {
-  if (!props.active && (sourceType === 'bilibili' || previous === 'bilibili')) {
+  if (!props.active && ([sourceType, previous].some(type => type === 'bilibili' || type === 'juliang'))) {
     bilibiliSelected.value = sourceType === 'bilibili';
+    resourcesSelected.value = sourceType === 'juliang';
   }
 });
 const videoUrlExtensions = [
@@ -92,6 +98,7 @@ const supportedLocalFileTypes = [
 ].join(",");
 
 const sourceTypeOptions = computed(() => [
+  { value: 'resources' as const, label: t('resourceSite.title'), icon: RectangleStackIcon },
   { value: 'omofun' as const, label: 'Omofun', icon: FilmIcon },
   { value: 'bilibili' as const, label: t('room.sourcePanel.bilibili'), icon: BilibiliTvIcon },
   {
@@ -106,9 +113,10 @@ const sourceTypeOptions = computed(() => [
   },
 ]);
 
-function selectSourceTab(value: RoomVideoSourceType) {
+function selectSourceTab(value: RoomVideoSourceType | 'resources') {
+  resourcesSelected.value = value === 'resources';
   bilibiliSelected.value = value === 'bilibili';
-  if (value !== 'bilibili') emit('update:sourceType', value);
+  if (value !== 'bilibili' && value !== 'resources') emit('update:sourceType', value);
 }
 
 const canApply = computed(() => {
@@ -279,7 +287,7 @@ function selectLocalMode(value: "match_room_target" | "set_room_target") {
       </BaseCard>
     </template>
 
-    <div v-else-if="sourceType === 'external_url'" class="sourceModePanel">
+    <div v-else-if="!resourcesSelected && sourceType === 'external_url'" class="sourceModePanel">
       <label class="sourceField">
         <span class="urlInputWrap">
           <input
@@ -294,7 +302,7 @@ function selectLocalMode(value: "match_room_target" | "set_room_target") {
       </label>
     </div>
 
-    <div v-else-if="sourceType === 'local_file'" class="sourceModePanel">
+    <div v-else-if="!resourcesSelected && sourceType === 'local_file'" class="sourceModePanel">
         <div class="localFilePanel">
         <div class="localTargetHeader">
           <span class="localTargetLabel">{{ t("room.sourcePanel.localRoomTarget") }}</span>
@@ -373,11 +381,16 @@ function selectLocalMode(value: "match_room_target" | "set_room_target") {
       :active="Boolean(active) && bilibiliSelected" :can-select="Boolean(canSetLocalRoomTarget) && !applying"
       @select-bilibili="emit('select-bilibili', $event)" @clear-local="emit('clear-bilibili-local')" />
 
-    <OmofunSourceControl :key="roomId" :room-id="roomId" v-show="!bilibiliSelected && sourceType === 'omofun'" :active="Boolean(active) && !bilibiliSelected && sourceType === 'omofun'" :current="omofun"
+    <JuliangSourceControl :key="roomId" :room-id="roomId" v-show="resourcesSelected" :active="Boolean(active) && resourcesSelected" :close-key="closeKey"
+      :current="juliang" :source-revision="sourceRevision ?? 0" :can-apply="canSetLocalRoomTarget" :applying="applying"
+      @select="(selection, revision) => emit('select-juliang', selection, revision)"
+      @dialog-change="emit('dialog-change', $event)" />
+
+    <OmofunSourceControl :key="roomId" :room-id="roomId" v-show="!resourcesSelected && !bilibiliSelected && sourceType === 'omofun'" :active="Boolean(active) && !resourcesSelected && !bilibiliSelected && sourceType === 'omofun'" :current="omofun"
       :source-revision="sourceRevision ?? 0" :can-apply="canSetLocalRoomTarget" :applying="applying" :close-key="closeKey"
       @select="(selection, revision) => emit('select-omofun', selection, revision)" @dialog-change="emit('dialog-change', $event)" />
 
-    <div v-if="!bilibiliSelected && sourceType !== 'omofun'" class="sourcePanelActions">
+    <div v-if="!resourcesSelected && !bilibiliSelected && sourceType !== 'omofun'" class="sourcePanelActions">
       <span class="actionMessage" :class="{ error: actionMessageIsError }">
         {{ actionMessage }}
       </span>
@@ -392,7 +405,7 @@ function selectLocalMode(value: "match_room_target" | "set_room_target") {
     </div>
 
     <div
-      v-if="!bilibiliSelected && shouldShowHashProgress"
+      v-if="!resourcesSelected && !bilibiliSelected && shouldShowHashProgress"
       class="hashProgress"
       role="progressbar"
       :aria-valuemin="0"
@@ -465,7 +478,7 @@ function selectLocalMode(value: "match_room_target" | "set_room_target") {
 
 .sourceTypeSwitch {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--c-border);

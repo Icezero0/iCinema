@@ -15,7 +15,6 @@ import RoomSettingsPanel from "@/features/room/components/RoomSettingsPanel.vue"
 
 const props = defineProps<{
   room: Room;
-  bilibiliDanmakuAvailable?: boolean;
   roomSettings?: RoomSettings | null;
   settingsLoading?: boolean;
   settingsError?: string;
@@ -32,7 +31,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   save: [payload: RoomSettingsSavePayload];
-  reloadBilibiliDanmaku: [];
 }>();
 
 type RoomSettingsSavePayload = {
@@ -244,9 +242,7 @@ watch(() => props.bilibiliDanmaku, () => reconcileDraftField("bilibiliDanmaku"),
         :danmaku-opacity="draft.danmakuOpacity"
         :danmaku-speed="draft.danmakuSpeed"
         :bilibili-danmaku="draft.bilibiliDanmaku"
-        :bilibili-danmaku-available="bilibiliDanmakuAvailable"
         @update:bilibili-danmaku="setDraftField('bilibiliDanmaku', $event)"
-        @reload-bilibili-danmaku="emit('reloadBilibiliDanmaku')"
         @update:room-name="setDraftField('name', $event)"
         @update:visibility="setDraftField('visibility', $event)"
         @update:join-audit-mode="setDraftField('joinAuditMode', $event)"

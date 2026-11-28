@@ -15,6 +15,7 @@ import {
   type RoomRealtimeVideoSourceState,
   type OmofunSelection,
   type BilibiliSelection,
+  type JuliangSelection,
 } from "@/infra/realtime/roomRealtime";
 import type { BilibiliLocalMedia } from "@/infra/bilibili-desktop";
 import { useToastsStore } from "@/stores/toasts.store";
@@ -36,6 +37,7 @@ type LocalFileSourceAction = "match_room_target" | "set_room_target";
 type PlaybackSourcePayload = {
   omofun?: OmofunSelection;
   bilibili?: BilibiliSelection;
+  juliang?: JuliangSelection;
   expectedSourceRevision?: number;
   sourceType: RoomVideoSourceType;
   externalUrl: string;
@@ -283,7 +285,8 @@ export function useRoomPlaybackSync(options: UseRoomPlaybackSyncOptions) {
 
   function showRealtimePlaybackError(error?: unknown) {
     const reason = getRealtimeErrorReason(error);
-    const reasonKey = reason ? (reason.startsWith('omofun_') ? `omofun.errors.${reason}` : `room.playback.errors.${reason}`) : "";
+    const reasonKey = reason ? (reason.startsWith('omofun_') ? `omofun.errors.${reason}`
+      : reason.startsWith('juliang_') ? `resourceSite.errors.${reason}` : `room.playback.errors.${reason}`) : "";
     const details = getRealtimeErrorDetails(error);
     const stallingUserIds = Array.isArray(details?.stalling_user_ids)
       ? details.stalling_user_ids
@@ -421,6 +424,21 @@ export function useRoomPlaybackSync(options: UseRoomPlaybackSyncOptions) {
 
   async function handleApplyPlaybackSource(payload: PlaybackSourcePayload) {
     localFileSourceIssue.value = "none";
+
+    if (payload.sourceType === 'juliang') {
+      if (!payload.juliang || sourceApplying.value || !ensureRealtimePlaybackControlAllowed()) return;
+      const roomId = options.roomId.value;
+      sourceApplying.value = true;
+      try {
+        const { content_id, episode_key, line_key, version } = payload.juliang;
+        await setRoomRealtimeVideoSource({ source_type: 'juliang', content_id, episode_key, line_key, version,
+          expected_source_revision: payload.expectedSourceRevision ?? 0, anchor_ts_ms: Date.now() });
+        if (roomId === options.roomId.value) closeSourcePanelAfterApply();
+      } catch (error) {
+        if (roomId === options.roomId.value) showRealtimePlaybackError(error);
+      } finally { if (roomId === options.roomId.value) sourceApplying.value = false; }
+      return;
+    }
 
     if (payload.sourceType === "bilibili") {
       if (!payload.bilibili || sourceApplying.value || !ensureRealtimePlaybackControlAllowed()) return;

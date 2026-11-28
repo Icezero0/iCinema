@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
 const outputDir = path.resolve('node_modules/.cache/icinema-tests');
-const testFiles = ['review.test', 'bilibili-history.test', 'bilibili-danmaku.test'];
+const testFiles = ['review.test', 'bilibili-history.test', 'bilibili-danmaku.test', 'juliang-room.test', 'hls-speed.test'];
 await mkdir(outputDir, { recursive: true });
 await build({
   entryPoints: testFiles.map(name => `tests/${name}.ts`), outdir: outputDir, outExtension: { '.js': '.mjs' },
@@ -14,7 +14,7 @@ await build({
   define: { 'import.meta.env': '{}' },
   plugins: [{ name: 'component-state-tests', setup(builder) {
     builder.onLoad({ filter: /\.vue$/ }, async ({ path: filename }) => {
-      if (!['BilibiliAccountControl.vue', 'RoomSettingsTab.vue'].some(name => filename.endsWith(name))) {
+      if (!['BilibiliAccountControl.vue', 'RoomSettingsTab.vue', 'JuliangSourceControl.vue', 'RoomSourcePanel.vue'].some(name => filename.endsWith(name))) {
         return { contents: 'export default {}', loader: 'ts' };
       }
       const { descriptor } = parse(await readFile(filename, 'utf8'), { filename });
