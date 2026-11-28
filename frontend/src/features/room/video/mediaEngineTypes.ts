@@ -115,7 +115,7 @@ export function toMediaEngineLoadInput(
     };
   }
 
-  if (sourceType === "external_url" || sourceType === "omofun") {
+  if (sourceType === "external_url" || sourceType === "omofun" || sourceType === "juliang") {
     return {
       sourceType: "external_url",
       externalUrl,

@@ -75,6 +75,7 @@ class RoomSettings(Base):
     omofun_resolution: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     bilibili_source: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     bilibili_resolution: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    juliang_source: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
 

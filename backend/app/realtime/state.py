@@ -22,6 +22,7 @@ class RoomVideoSourceState(BaseModel):
     file_hash: str | None = None
     omofun: dict | None = None
     bilibili: dict | None = None
+    juliang: dict | None = None
     source_revision: int = 0
 
 

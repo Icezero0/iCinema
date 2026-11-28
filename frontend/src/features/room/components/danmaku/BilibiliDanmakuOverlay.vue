@@ -46,7 +46,6 @@ watch(() => [props.media.cid, auth.me?.id], () => {
 });
 watch(() => props.settings, configure, { deep: true });
 onBeforeUnmount(stop);
-defineExpose({ reload: () => session?.reload() });
 </script>
 
 <template><canvas ref="canvas" class="bilibiliDanmaku" aria-hidden="true" /></template>

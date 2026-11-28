@@ -67,7 +67,6 @@ const emit = defineEmits<{
 }>();
 
 const shellRef = ref<HTMLElement | null>(null);
-const bilibiliDanmakuRef = ref<{ reload: () => void } | null>(null);
 const isVideoFullscreen = ref(false);
 const controlsVisible = ref(false);
 const pointerIdle = ref(false);
@@ -344,7 +343,6 @@ function setPlaybackRate(rate: number) {
 }
 
 defineExpose({
-  reloadBilibiliDanmaku: () => bilibiliDanmakuRef.value?.reload(),
   waitForSourceLoad,
   setPlaybackRate,
   playVideo,
@@ -395,7 +393,7 @@ defineExpose({
       />
 
       <BilibiliDanmakuOverlay v-if="sourceType === 'bilibili' && localBilibili && !sourceError"
-        ref="bilibiliDanmakuRef" :media="localBilibili" :video="videoRef" :settings="bilibiliDanmakuSettings" />
+        :media="localBilibili" :video="videoRef" :settings="bilibiliDanmakuSettings" />
 
       <ChatDanmakuOverlay
         v-if="danmakuItems.length > 0"

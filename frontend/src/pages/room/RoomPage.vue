@@ -969,6 +969,7 @@ watch(
                   :source-label="t('room.playback.controls.source')"
                   :source-panel-title="t('room.sourcePanel.title')"
                   :omofun="realtime.roomVideoSource.value?.omofun"
+                  :juliang="realtime.roomVideoSource.value?.juliang"
                   :source-revision="realtime.roomVideoSource.value?.source_revision ?? 0"
                   :source-attention="needsRoomLocalFileSelection"
                   :source-panel-open-key="sourcePanelOpenKey"
@@ -1106,8 +1107,6 @@ watch(
                 :danmaku-opacity="danmakuSettings.opacity"
                 :danmaku-speed="danmakuSettings.speed"
                 :bilibili-danmaku="bilibiliDanmakuSettings"
-                :bilibili-danmaku-available="playbackSourceType === 'bilibili' && Boolean(localBilibiliMedia)"
-                @reload-bilibili-danmaku="playerStageRef?.reloadBilibiliDanmaku()"
                 @save="handleSaveSettings"
               />
             </BaseCard>

@@ -92,7 +92,7 @@ export type RoomJoinRequestListResponse = {
   total_pages: number;
 };
 
-export type RoomVideoSourceType = "external_url" | "local_file" | "omofun" | "bilibili";
+export type RoomVideoSourceType = "external_url" | "local_file" | "omofun" | "bilibili" | "juliang";
 export type RoomBilibiliResolution = { bvid: string; page: number; cid: number | null };
 
 export async function getRoomBilibiliResolution(roomId: number) {

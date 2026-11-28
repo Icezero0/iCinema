@@ -27,7 +27,6 @@ const props = defineProps<{
   danmakuOpacity: number;
   danmakuSpeed: number;
   bilibiliDanmaku: BilibiliDanmakuSettings;
-  bilibiliDanmakuAvailable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -42,7 +41,6 @@ const emit = defineEmits<{
   (e: "update:danmakuOpacity", value: number): void;
   (e: "update:danmakuSpeed", value: number): void;
   (e: "update:bilibiliDanmaku", value: BilibiliDanmakuSettings): void;
-  (e: "reloadBilibiliDanmaku"): void;
 }>();
 
 const { t } = useI18n();
@@ -257,11 +255,6 @@ function handleDanmakuSpeedChange(event: Event) {
         <BaseSelect :model-value="String(bilibiliDanmaku.area)" :options="bilibiliAreaOptions"
           @update:model-value="updateBilibili('area', Number($event))" />
       </label>
-      <div class="sectionActions">
-        <BaseButton :disabled="!bilibiliDanmakuAvailable" @click="emit('reloadBilibiliDanmaku')">
-          {{ t('room.settings.bilibiliDanmakuReload') }}
-        </BaseButton>
-      </div>
     </section>
   </div>
 </template>
@@ -271,7 +264,6 @@ function handleDanmakuSpeedChange(event: Event) {
   display: grid;
   gap: 12px;
 }
-.sectionActions { display: flex; justify-content: flex-end; }
 
 .settingsSection {
   padding: 12px;

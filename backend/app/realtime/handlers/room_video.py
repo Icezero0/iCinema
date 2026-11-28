@@ -11,6 +11,8 @@ from app.core.error_reasons import ErrorReason
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError
 from app.modules.omofun.models import OmofunCache
 from app.modules.omofun.parser import normalize_work_id
+from app.modules.juliang.service import resolve_selection as resolve_juliang_selection
+from app.modules.juliang.favorites import remember_selection as remember_juliang_selection
 from app.core.logging import log_extra
 from app.modules.rooms.constants import (
     RoomActiveSyncPermission,
@@ -147,7 +149,15 @@ class RoomVideoCommandHandler:
         file_hash: str | None = None
         omofun = None
         bilibili = None
+        juliang = None
         pinned_source = None
+        if source_type == RoomVideoSourceType.JULIANG:
+            current = await self.video_runtime_service.get_room_video_source(room_id=room_id)
+            expected = data.get("expected_source_revision")
+            if type(expected) is not int or expected != (current.source_revision if current else 0):
+                raise ConflictError(reason="juliang_room_changed")
+            external_url, juliang = resolve_juliang_selection(data)
+            pinned_source = {"external_url": external_url, "juliang": juliang, "source_revision": expected + 1}
         if source_type == RoomVideoSourceType.OMOFUN:
             if data.get("external_url") is not None or data.get("file_hash") is not None:
                 raise BadRequestError(reason="omofun_invalid_selection")
@@ -223,6 +233,9 @@ class RoomVideoCommandHandler:
             extra["omofun_source"] = pinned_source
         elif source_type == RoomVideoSourceType.BILIBILI:
             extra["bilibili_source"] = pinned_source
+        elif source_type == RoomVideoSourceType.JULIANG:
+            extra["juliang_source"] = pinned_source
+            await remember_juliang_selection(db, room_id, juliang)
         await self.room_settings_service.set_selected_room_video_source_type(
             db,
             room_id=room_id,
@@ -239,7 +252,8 @@ class RoomVideoCommandHandler:
                 anchor_ts_ms=now_ms(),
                 omofun=omofun,
                 bilibili=bilibili,
-                source_revision=pinned_source["source_revision"] if bilibili else None,
+                juliang=juliang,
+                source_revision=pinned_source["source_revision"] if pinned_source else None,
             )
         )
 

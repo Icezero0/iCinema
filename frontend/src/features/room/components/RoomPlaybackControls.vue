@@ -9,7 +9,7 @@ import {
 import { PauseIcon, PlayIcon } from "@heroicons/vue/24/solid";
 import AppIcon from "@/ui/base/AppIcon.vue";
 import RoomSourcePanel from "@/features/room/components/RoomSourcePanel.vue";
-import type { OmofunSelection } from '@/infra/realtime/roomRealtime';
+import type { OmofunSelection, JuliangSelection } from '@/infra/realtime/roomRealtime';
 import type { RoomVideoSourceType } from "@/infra/api/rooms.api";
 import type { BilibiliLocalMedia } from "@/infra/bilibili-desktop";
 import type {
@@ -32,6 +32,7 @@ const props = defineProps<{
   sourceType: RoomVideoSourceType;
   sourceUrl: string;
   omofun?: OmofunSelection | null;
+  juliang?: JuliangSelection | null;
   sourceRevision?: number;
   sourceFileName: string;
   currentTime: number;
@@ -63,6 +64,7 @@ const emit = defineEmits<{
   (e: "update:volume", value: number): void;
   (e: "apply-source", value: {
     omofun?: OmofunSelection;
+    juliang?: JuliangSelection;
     expectedSourceRevision?: number;
     sourceType: RoomVideoSourceType;
     externalUrl: string;
@@ -439,12 +441,13 @@ onBeforeUnmount(() => {
               :message-tone="sourceMessageTone"
               :hash-progress="sourceHashProgress"
               :applying="sourceApplying"
-              :omofun="omofun" :source-revision="sourceRevision" :close-key="sourcePanelCloseKey"
+              :omofun="omofun" :juliang="juliang" :source-revision="sourceRevision" :close-key="sourcePanelCloseKey"
               :force-bilibili-key="sourcePanelBilibiliOpenKey"
               @dialog-change="sourceDialogOpen = $event"
               @select-bilibili="emit('select-bilibili', $event)"
               @clear-bilibili-local="emit('clear-bilibili-local')"
               @select-omofun="(selection, revision) => emit('apply-source', { sourceType: 'omofun', externalUrl: '', localFile: null, omofun: selection, expectedSourceRevision: revision })"
+              @select-juliang="(selection, revision) => emit('apply-source', { sourceType: 'juliang', externalUrl: '', localFile: null, juliang: selection, expectedSourceRevision: revision })"
               @update:source-type="sourceTypeDraft = $event; sourceTabSelectedByUser = true"
               @update:external-url="sourceExternalUrlDraft = $event"
               @select-local-match-file="handleLocalMatchFileSelected"
@@ -766,7 +769,7 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 0;
   bottom: calc(100% + 12px);
-  width: 440px;
+  width: 500px;
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--c-border);

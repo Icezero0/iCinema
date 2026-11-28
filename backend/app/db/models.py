@@ -1,5 +1,6 @@
 # noqa: F401
 from app.modules.omofun.models import OmofunCache
+from app.modules.juliang.models import JuliangRoomFavorite
 from app.modules.catalog.import_models import CatalogProvider, CatalogSource, CatalogImportJob
 from app.modules.catalog.models import CatalogContent, CatalogAudit, CatalogCategory, CatalogEpisode, CatalogLine, CatalogPlayback
 from app.modules.users.models import User

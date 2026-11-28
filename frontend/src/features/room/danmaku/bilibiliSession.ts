@@ -45,9 +45,6 @@ export class BilibiliDanmakuSession {
     if (!this.enabled || this.retryTimer) return;
     this.retryTimer = setTimeout(() => { this.retryTimer = null; this.update(this.time); }, delay);
   }
-  reload() {
-    if (this.target) this.start(this.target.cid, this.target.duration, this.time);
-  }
   update(time: number) {
     this.time = Number.isFinite(time) ? Math.max(0, time) : 0;
     if (!this.target || !this.enabled) return;

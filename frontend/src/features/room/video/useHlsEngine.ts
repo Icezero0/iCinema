@@ -99,6 +99,7 @@ export function useHlsEngine(
         type: data.type,
         details: data.details,
         fatal: data.fatal,
+        httpStatus: data.response?.code ?? null,
         error: data.error?.message ?? null,
       });
 

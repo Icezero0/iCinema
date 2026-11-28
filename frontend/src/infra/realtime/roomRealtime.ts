@@ -10,6 +10,11 @@ export type OmofunSelection = {
 };
 
 export type BilibiliSelection = { bvid: string; cid: number; page: number };
+export type JuliangSelection = {
+  content_id: string; episode_key: string; line_key: string; version: string;
+  title?: string; episode_title?: string; line_label?: string;
+  line_source_id?: string;
+};
 
 export type RoomRealtimeVideoSourceState = {
   room_id: number;
@@ -18,6 +23,7 @@ export type RoomRealtimeVideoSourceState = {
   file_hash: string | null;
   omofun?: OmofunSelection | null;
   bilibili?: BilibiliSelection | null;
+  juliang?: JuliangSelection | null;
   source_revision?: number;
 };
 
@@ -63,6 +69,7 @@ export type RoomRealtimeSessionClosed = {
 };
 
 export type RoomRealtimeVideoSourceSetPayload =
+  | (JuliangSelection & { source_type: 'juliang'; expected_source_revision: number; anchor_ts_ms: number })
   | (BilibiliSelection & { source_type: "bilibili"; anchor_ts_ms: number })
   | (OmofunSelection & {
       source_type: "omofun";

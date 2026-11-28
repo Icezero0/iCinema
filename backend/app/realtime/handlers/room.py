@@ -134,7 +134,7 @@ class RoomCommandHandler:
 
         settings = getattr(room, "settings", None)
         if settings and settings.selected_room_video_source_type in {
-            RoomVideoSourceType.OMOFUN, RoomVideoSourceType.BILIBILI,
+            RoomVideoSourceType.OMOFUN, RoomVideoSourceType.BILIBILI, RoomVideoSourceType.JULIANG,
         }:
             async with self.video_runtime_service.source_change_lock:
                 if await self.video_runtime_service.get_room_video_source(room_id=room_id) is None:
@@ -147,6 +147,13 @@ class RoomCommandHandler:
                                 external_url=pinned["external_url"], omofun=pinned["omofun"],
                                 source_revision=pinned["source_revision"],
                             )
+                    elif settings.selected_room_video_source_type == RoomVideoSourceType.JULIANG and settings.juliang_source:
+                        pinned = settings.juliang_source
+                        await self.video_runtime_service.set_room_video_source(
+                            room_id=room_id, source_type=RoomVideoSourceType.JULIANG,
+                            external_url=pinned["external_url"], juliang=pinned["juliang"],
+                            source_revision=pinned["source_revision"],
+                        )
                     elif settings.selected_room_video_source_type == RoomVideoSourceType.BILIBILI and settings.bilibili_source:
                         pinned = settings.bilibili_source
                         await self.video_runtime_service.set_room_video_source(

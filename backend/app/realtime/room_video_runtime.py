@@ -195,6 +195,7 @@ class RoomVideoRuntimeService:
         anchor_ts_ms: int | None = None,
         omofun: dict | None = None,
         bilibili: dict | None = None,
+        juliang: dict | None = None,
         source_revision: int | None = None,
     ) -> tuple[RoomVideoSourceState, PlaybackState, UserResourceStatesState]:
         async with self._lock:
@@ -207,6 +208,7 @@ class RoomVideoRuntimeService:
                 file_hash=file_hash,
                 omofun=omofun,
                 bilibili=bilibili,
+                juliang=juliang,
                 source_revision=source_revision if source_revision is not None else
                     ((state.room_video_source.source_revision if state.room_video_source else 0) + 1),
             )
