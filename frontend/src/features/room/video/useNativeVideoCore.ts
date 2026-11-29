@@ -71,9 +71,7 @@ export function useNativeVideoCore(options: {
 
   const bufferAhead = computed(() => {
     const current = currentTime.value;
-    const range = bufferedRanges.value.find((item) =>
-      current >= item.start - config.bufferRangeEpsilonSeconds &&
-      current <= item.end + config.bufferRangeEpsilonSeconds);
+    const range = findBufferedRangeForCurrentTime(bufferedRanges.value, current);
     return range ? Math.max(0, range.end - current) : 0;
   });
 
@@ -94,9 +92,7 @@ export function useNativeVideoCore(options: {
     const video = videoRef.value;
     const ranges = readBufferedRanges(video);
     const current = video?.currentTime ?? currentTime.value;
-    const currentRange = ranges.find((item) =>
-      current >= item.start - config.bufferRangeEpsilonSeconds &&
-      current <= item.end + config.bufferRangeEpsilonSeconds);
+    const currentRange = findBufferedRangeForCurrentTime(ranges, current);
     const readyEvaluation = evaluateReadyCandidate(video, ranges);
 
     return {
@@ -130,6 +126,7 @@ export function useNativeVideoCore(options: {
       const alignedTime = normalizeHlsStartTime(video.currentTime, ranges);
       if (alignedTime !== video.currentTime) {
         const previousTime = video.currentTime;
+        prepareSeek(alignedTime, "hlsStartupGap");
         video.currentTime = alignedTime;
         // A tiny initial timestamp gap is not a download/decode failure. Give the seek time to settle.
         if (mediaHealthState.value === "stalling") markStallingProgressNow();
@@ -322,9 +319,11 @@ export function useNativeVideoCore(options: {
     ranges: BufferedRange[],
     time: number,
   ) {
-    return ranges.find((item) =>
-      time >= item.start - config.bufferRangeEpsilonSeconds &&
-      time <= item.end + config.bufferRangeEpsilonSeconds);
+    // Prefer real containment over epsilon matches: near a segment boundary the
+    // previous range may still match the tolerance but has no future data left.
+    return ranges.find(item => time >= item.start && time < item.end)
+      ?? ranges.find(item => time >= item.start - config.bufferRangeEpsilonSeconds && time < item.end)
+      ?? ranges.find(item => time >= item.start && time <= item.end + config.bufferRangeEpsilonSeconds);
   }
 
   function normalizeHlsStartTime(time: number, ranges = readBufferedRanges(videoRef.value)) {
@@ -332,7 +331,7 @@ export function useNativeVideoCore(options: {
     const first = ranges[0];
     // MPEG-TS audio/video may begin slightly after zero. Align only this initial gap,
     // never a missing segment further along the timeline or another playback engine.
-    if (!first || time < 0 || time >= first.start ||
+    if (!first || time < 0 || time >= first.start - config.bufferRangeEpsilonSeconds ||
         first.start <= config.bufferRangeEpsilonSeconds ||
         first.start > config.hlsStartupGapToleranceSeconds) return time;
     return first.start;
@@ -526,10 +525,20 @@ export function useNativeVideoCore(options: {
       return;
     }
     if (waitingConfirmTimer != null) return;
+    const waitingVideo = videoRef.value;
+    const waitingPosition = waitingVideo?.currentTime ?? 0;
     waitingConfirmTimer = window.setTimeout(() => {
       waitingConfirmTimer = null;
       updateMediaMetrics();
       if (hasPlayableCurrentBuffer() || evaluateReadyCandidate().ready) return;
+      if (waitingVideo && waitingVideo === videoRef.value && !waitingVideo.paused &&
+          !waitingVideo.seeking && !waitingVideo.error &&
+          waitingVideo.currentTime > waitingPosition + config.bufferRangeEpsilonSeconds) {
+        // Some browsers keep advancing while emitting waiting/readyState changes.
+        // Keep watching until data is ready again or the playhead actually stops.
+        confirmPlaybackWaiting(reason);
+        return;
+      }
       setMediaHealthStalling(`${reason}:confirmed`);
     }, config.waitingConfirmDelayMs);
   }
@@ -749,7 +758,7 @@ export function useNativeVideoCore(options: {
         scheduleReadyConfirmation(eventName);
       }
     } else if (eventName === "pause") {
-      setPlayerState(appliedUrl.value ? "paused" : "idle", "video:pause");
+      setPlayerState(!appliedUrl.value ? "idle" : videoRef.value?.paused ? "paused" : "playing", "video:pause");
     } else if (eventName === "waiting" || eventName === "stalled") {
       // stalled describes the network request, which may stop while buffered playback is healthy.
       const playableBuffer = evaluateReadyCandidate().ready || hasPlayableCurrentBuffer();
@@ -764,7 +773,11 @@ export function useNativeVideoCore(options: {
       setPlayerState(videoRef.value?.paused ? "paused" : "playing", `video:${eventName}`);
     } else if (eventName === "seeking") {
       if (!pendingBufferedSeek) {
-        setMediaHealthStalling("video:seeking");
+        // HLS gap recovery and browser timestamp adjustments also emit seeking.
+        // A seek inside usable buffered data is not a room-wide network stall.
+        const video = videoRef.value;
+        if (video) prepareSeek(video.currentTime, "video:seeking");
+        else setMediaHealthStalling("video:seeking");
       } else {
         scheduleReadyConfirmation("video:seeking:bufferedSeek");
       }

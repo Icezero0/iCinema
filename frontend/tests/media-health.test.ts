@@ -6,6 +6,7 @@ import { ROOM_PLAYER_CONFIG } from '../src/features/room/video/playerConfig';
 import type { BufferedRange } from '../src/features/room/video/types';
 import type { MediaEngineKind } from '../src/features/room/video/mediaEngineTypes';
 import { hlsBufferingMode } from '../src/features/room/video/useHlsEngine';
+import { readBufferedRanges, readSeekableRanges } from '../src/features/room/video/mediaUtils';
 
 async function playerFixture(t: TestContext, kind: MediaEngineKind = 'hls', bufferingMode: 'application' | 'browser' = 'application') {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
@@ -271,4 +272,108 @@ test('a newer pause cancels playback deferred until metadata is available', asyn
   await Promise.resolve();
   assert.equal(video.paused, true);
   assert.equal(core.playerState.value, 'paused');
+});
+
+test('buffer and seek ranges retain the media timeline precision', async t => {
+  const { video, setBuffer } = await playerFixture(t);
+  const start = 1 / 6, end = 600.000123456;
+  setBuffer([{ start, end }]);
+  assert.deepEqual(readBufferedRanges(video as unknown as HTMLVideoElement), [{ start, end }]);
+  video.seekable = { length: 1, start: () => start, end: () => end };
+  assert.deepEqual(readSeekableRanges(video as unknown as HTMLVideoElement), [{ start, end }]);
+});
+
+test('rounded browser playhead values cannot cause repeated startup alignment seeks', async t => {
+  const { core, video, setBuffer } = await playerFixture(t);
+  let time = 0, seeks = 0;
+  Object.defineProperty(video, 'currentTime', { get: () => time, set: (value: number) => {
+    seeks++; time = Math.floor(value * 600) / 600;
+  } });
+  video.readyState = 3;
+  setBuffer([{ start: 1 / 6 + 0.0000001, end: 300 }]);
+  core.handleProgress();
+  t.mock.timers.tick(10);
+  for (let index = 0; index < 10; index++) {
+    core.handleProgress(); core.handleTimeUpdate();
+    t.mock.timers.tick(30);
+  }
+  assert.equal(seeks, 1);
+  assert.equal(core.mediaHealthState.value, 'ready');
+});
+
+test('HLS internal seeks inside a buffered range do not report room stalling', async t => {
+  const { core, video, setBuffer } = await playerFixture(t);
+  video.readyState = 3;
+  setBuffer([{ start: 0, end: 300 }]);
+  core.handleProgress(); t.mock.timers.tick(10);
+  await core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  for (let index = 0; index < 4; index++) {
+    video.currentTime = 4.46 + index * 0.01;
+    video.seeking = true;
+    core.handleVideoEvent('seeking');
+    assert.equal(core.mediaHealthState.value, 'ready');
+    t.mock.timers.tick(100);
+    video.seeking = false;
+    core.handleVideoEvent('seeked');
+    t.mock.timers.tick(500);
+    assert.equal(core.mediaHealthState.value, 'ready');
+    assert.equal(core.playerState.value, 'playing');
+  }
+  video.currentTime = 400; video.seeking = true;
+  core.handleVideoEvent('seeking');
+  assert.equal(core.mediaHealthState.value, 'stalling');
+});
+
+test('waiting only reports a stall after actual playhead progress stops', async t => {
+  const { core, video, setBuffer } = await playerFixture(t);
+  video.readyState = 3;
+  setBuffer([{ start: 0, end: 300 }]);
+  core.handleProgress(); t.mock.timers.tick(10);
+  await core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  video.readyState = 2;
+  core.handleVideoEvent('waiting');
+  for (let index = 0; index < 4; index++) {
+    t.mock.timers.tick(200);
+    video.currentTime += 0.2;
+    core.handleTimeUpdate();
+    t.mock.timers.tick(150);
+    assert.equal(core.mediaHealthState.value, 'ready');
+  }
+  t.mock.timers.tick(ROOM_PLAYER_CONFIG.waitingConfirmDelayMs);
+  assert.equal(core.mediaHealthState.value, 'stalling');
+});
+
+test('queued pause events cannot turn an actually playing video into a paused UI state', async t => {
+  const { core, video } = await playerFixture(t);
+  await core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  core.handleVideoEvent('pause');
+  assert.equal(video.paused, false);
+  assert.equal(core.playerState.value, 'playing');
+  video.paused = true;
+  core.handleVideoEvent('pause');
+  assert.equal(core.playerState.value, 'paused');
+});
+
+test('nearby segment boundaries use the range containing the playhead rather than an exhausted prior range', async t => {
+  const { core, video, setBuffer } = await playerFixture(t);
+  video.readyState = 3;
+  video.currentTime = 4.4661779;
+  setBuffer([{ start: 0, end: 4.45 }, { start: 4.46, end: 300 }]);
+  core.handleProgress(); t.mock.timers.tick(10);
+  assert.equal(core.mediaHealthState.value, 'ready');
+  assert.ok(core.bufferAhead.value > 295);
+  assert.ok(core.collectMediaMetrics().bufferAhead > 295);
+  video.seeking = true;
+  core.handleVideoEvent('seeking');
+  assert.equal(core.mediaHealthState.value, 'ready');
+  video.seeking = false;
+  core.handleVideoEvent('seeked'); t.mock.timers.tick(500);
+  assert.equal(core.mediaHealthState.value, 'ready');
+
+  // A real hole must remain a wait even if much more media is buffered later.
+  setBuffer([{ start: 0, end: 4.45 }, { start: 10, end: 300 }]);
+  video.seeking = true;
+  core.handleVideoEvent('seeking');
+  assert.equal(core.mediaHealthState.value, 'stalling');
+  assert.equal(core.bufferAhead.value, 0);
 });

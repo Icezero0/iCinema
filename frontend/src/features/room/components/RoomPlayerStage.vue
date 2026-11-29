@@ -73,9 +73,26 @@ const pointerIdle = ref(false);
 const fullscreenComposerActive = ref(false);
 let controlsHideTimer = 0;
 
+const playbackDebug = typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("playbackDebug") === "1";
+let readPlaybackDebugMetrics: (() => Record<string, unknown>) | null = null;
 const player = useRoomMediaEngine({
-  writeLog: () => {},
+  writeLog: (event, data) => {
+    if (!playbackDebug || !/^(stateTransition|playbackApply|playbackApplied:.*|playbackPlayRejected|video:(waiting|stalled|seeking|seeked|play|playing|pause|canplay|error)|hls:(error|bufferingPolicy|startupGapAligned))$/.test(event)) return;
+    const metrics = readPlaybackDebugMetrics?.();
+    // Opt-in diagnostics only: omit source URLs, tokens, account and chat data.
+    console.info("[iCinema playback] " + JSON.stringify({
+      at: new Date().toISOString(), event,
+      reason: data?.reason, machine: data?.machine, from: data?.from, to: data?.to,
+      errorName: data?.errorName, details: data?.details,
+      playerState: metrics?.playerState, health: metrics?.mediaHealthState,
+      readyState: metrics?.readyState, paused: metrics?.paused, seeking: metrics?.seeking,
+      currentTime: metrics?.currentTime, bufferAhead: metrics?.bufferAhead,
+      ranges: metrics?.bufferedRanges, readiness: metrics?.readyEvaluation,
+    }));
+  },
 });
+readPlaybackDebugMetrics = player.collectMediaMetrics;
 const videoRef = player.videoRef;
 const hasSource = computed(() => Boolean(player.appliedUrl.value) || props.sourceType === "bilibili");
 const displayedResourceStatus = computed(() =>

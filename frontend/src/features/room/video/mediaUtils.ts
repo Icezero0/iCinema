@@ -21,8 +21,8 @@ export function readBufferedRanges(video: HTMLVideoElement | null): BufferedRang
   if (!video) return [];
 
   return Array.from({ length: video.buffered.length }, (_item, index) => ({
-    start: Number(video.buffered.start(index).toFixed(3)),
-    end: Number(video.buffered.end(index).toFixed(3)),
+    start: video.buffered.start(index),
+    end: video.buffered.end(index),
   }));
 }
 
@@ -30,7 +30,7 @@ export function readSeekableRanges(video: HTMLVideoElement | null): BufferedRang
   if (!video) return [];
 
   return Array.from({ length: video.seekable.length }, (_item, index) => ({
-    start: Number(video.seekable.start(index).toFixed(3)),
-    end: Number(video.seekable.end(index).toFixed(3)),
+    start: video.seekable.start(index),
+    end: video.seekable.end(index),
   }));
 }
