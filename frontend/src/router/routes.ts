@@ -27,6 +27,12 @@ export default [
         component: () => import("@/pages/home/HomePage.vue"),
       },
       {
+        path: "admin/statistics",
+        name: "statistics",
+        meta: { requiresStatisticsAdmin: true },
+        component: () => import("@/pages/statistics/StatisticsPage.vue"),
+      },
+      {
         path: "admin/videos",
         name: "catalog-admin",
         meta: { requiresCatalogAdmin: true },

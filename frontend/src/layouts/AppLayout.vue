@@ -8,15 +8,21 @@ import AppHeader from "./components/AppHeader.vue";
 import AppSidebar from "./components/AppSidebar.vue";
 import BaseMediaViewer from "@/ui/base/BaseMediaViewer.vue";
 import BaseToastViewport from "@/ui/base/BaseToastViewport.vue";
+import { useActivityTracking } from '@/features/statistics/useActivityTracking';
 
 const route = useRoute();
 const auth = useAuthStore();
+const activityTracking = useActivityTracking(computed(() => {
+  const id = Number(route.params.id);
+  return route.name === 'room' && Number.isSafeInteger(id) && id > 0 ? id : null;
+}));
 const notifications = useNotificationsStore();
 const viewportWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1280);
 const isMobileSidebar = computed(() => viewportWidth.value < 900);
 const sidebarOpen = ref(false);
 
 let stopNotificationSubscription: (() => void) | null = null;
+let stopActivitySubscription: (() => void) | null = null;
 
 function handleViewportResize() {
   viewportWidth.value = window.innerWidth;
@@ -42,6 +48,7 @@ async function syncRealtimeConnection() {
 }
 
 onMounted(() => {
+  stopActivitySubscription = wsClient.onEvent('room_info', activityTracking.changed);
   stopNotificationSubscription = wsClient.onEvent("notification", () => {
     void notifications.fetchUnreadCount();
   });
@@ -72,6 +79,7 @@ watch(isMobileSidebar, (isMobile, wasMobile) => {
 });
 
 onBeforeUnmount(() => {
+  stopActivitySubscription?.();
   stopNotificationSubscription?.();
   window.removeEventListener("resize", handleViewportResize);
   wsClient.disconnect();

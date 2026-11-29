@@ -13,6 +13,7 @@ export const useAuthStore = defineStore('auth', {
   }),
 
   getters: {
+    canViewStatistics: (s) => Boolean(s.me?.site_permissions?.includes('view_statistics')),
     canManageCatalog: (s) => Boolean(s.me?.site_permissions?.includes('manage_catalog')),
     isLoggedIn: (s) => s.status === 'authenticated',
     canManageFeedback: (s) =>
