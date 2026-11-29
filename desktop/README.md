@@ -75,4 +75,4 @@ $env:ICINEMA_API_ORIGIN = 'https://your-backend.example'
 
 检查排除 GitHub 标记为草稿和预发行的版本，按版本号比较，并提供 Release 下载链接。网络失败或限流用 toast 提示；请求有超时与短期缓存。检查仅查询公开发布信息，不携带 iCinema 或 B 站凭据，不自动安装更新。
 
-后续发布时同步更新 `desktop/package.json` 与锁文件中的项目版本，重新构建，并使用对应的 `v0.1.2` 等版本标签发布 Release、上传 ZIP。当前构建版本为 0.1.1；更新检测测试覆盖旧版标签 `v0.1.0-desktop-beta`。
+后续发布时同步更新 `desktop/package.json` 与锁文件中的项目版本，重新构建，并使用对应的 `v0.1.4` 等版本标签发布 Release、上传 ZIP。当前构建版本为 0.1.4；更新检测测试覆盖旧版标签 `v0.1.0-desktop-beta`。
