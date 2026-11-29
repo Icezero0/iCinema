@@ -21,8 +21,6 @@ import type { ChatDanmakuItem } from "@/features/room/danmaku/types";
 import { toMediaEngineLoadInput } from "@/features/room/video/mediaEngineTypes";
 import { useRoomMediaEngine } from "@/features/room/video/useRoomMediaEngine";
 import type { MediaHealthState } from "@/features/room/video/types";
-import { PlaybackDiagnostics } from '@/features/room/video/playbackDiagnostics';
-import PlaybackDiagnosticsPanel from './PlaybackDiagnosticsPanel.vue';
 
 const props = defineProps<{
   title: string;
@@ -75,27 +73,9 @@ const pointerIdle = ref(false);
 const fullscreenComposerActive = ref(false);
 let controlsHideTimer = 0;
 
-const playbackDebug = typeof window !== "undefined" &&
-  new URLSearchParams(window.location.search).get("playbackDebug") === "1";
-const diagnostics = new PlaybackDiagnostics(playbackDebug);
-let diagnosticsTimer = 0;
-let readPlaybackDebugMetrics: (() => Record<string, unknown>) | null = null;
 const player = useRoomMediaEngine({
-  writeLog: (event, data) => {
-    if (!diagnostics.accepts(event)) return;
-    const row = diagnostics.record(event, data, readDiagnosticsMetrics());
-    if (row) console.info("[iCinema playback] " + JSON.stringify(row));
-  },
+  writeLog: () => {},
 });
-readPlaybackDebugMetrics = () => {
-  const video = player.videoRef.value;
-  const quality = video?.getVideoPlaybackQuality?.();
-  return { ...player.collectMediaMetrics(), videoWidth: video?.videoWidth, videoHeight: video?.videoHeight,
-    totalVideoFrames: quality?.totalVideoFrames, droppedVideoFrames: quality?.droppedVideoFrames };
-};
-function readDiagnosticsMetrics() {
-  try { return readPlaybackDebugMetrics?.() ?? {}; } catch { return {}; }
-}
 const videoRef = player.videoRef;
 const hasSource = computed(() => Boolean(player.appliedUrl.value) || props.sourceType === "bilibili");
 const displayedResourceStatus = computed(() =>
@@ -347,11 +327,9 @@ watch(shouldAutoHideActions, (active) => {
 onMounted(() => {
   document.addEventListener("fullscreenchange", syncFullscreenState);
   document.addEventListener("pointerdown", hidePlayerActionsFromOutside);
-  if (playbackDebug) diagnosticsTimer = window.setInterval(() => diagnostics.record('sample', {}, readDiagnosticsMetrics()), 1000);
 });
 
 onBeforeUnmount(() => {
-  window.clearInterval(diagnosticsTimer); diagnostics.clear();
   loadRevision++;
   document.removeEventListener("fullscreenchange", syncFullscreenState);
   document.removeEventListener("pointerdown", hidePlayerActionsFromOutside);
@@ -388,7 +366,6 @@ defineExpose({
     @pointerdown="showPlayerActions"
     @pointerleave="hidePlayerActions"
   >
-    <PlaybackDiagnosticsPanel v-if="playbackDebug" :diagnostics="diagnostics" :read-metrics="readDiagnosticsMetrics" />
     <div class="playerSurface">
       <video
         v-show="hasSource && !sourceError && player.mediaHealthState.value !== 'error'"

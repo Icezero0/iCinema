@@ -1,8 +1,4 @@
 export default {
-  playbackDiagnostics: {
-    title: '播放诊断', contents: '播放诊断日志', copy: '复制', download: '下载', clear: '清空',
-    copied: '诊断日志已复制', copyManually: '已选中日志，请长按复制', downloadFailed: '日志下载失败，请使用复制',
-  },
   statistics: {
     userProfile: '用户使用画像', viewUser: '查看{name}的使用画像', last30Days: '近30天',
     online: '在线', offline: '离线', lastSeen: '最近访问：{time}', activeDays: '活跃 {days} 天',
