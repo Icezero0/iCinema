@@ -7,6 +7,7 @@ class SiteRole(StrEnum):
 
 
 class SitePermission(StrEnum):
+    VIEW_STATISTICS = "view_statistics"
     MANAGE_CATALOG = "manage_catalog"
     CREATE_FEEDBACK = "create_feedback"
     VIEW_OWN_FEEDBACK = "view_own_feedback"

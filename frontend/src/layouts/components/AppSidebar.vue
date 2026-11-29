@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   BellIcon,
+  ChartBarIcon,
   ArrowDownTrayIcon,
   ClipboardDocumentCheckIcon,
   InboxStackIcon,
@@ -50,6 +51,9 @@ const items = computed(() => [
   { to: "/download", label: t(desktop ? "desktopApp.about" : "desktopApp.title"), icon: desktop ? InformationCircleIcon : ArrowDownTrayIcon },
   ...(auth.canManageCatalog
     ? [{ to: "/admin/videos", label: t("catalogAdmin.title"), icon: PlayCircleIcon }]
+    : []),
+  ...(auth.canViewStatistics
+    ? [{ to: "/admin/statistics", label: t("statistics.title"), icon: ChartBarIcon }]
     : []),
   ...(auth.canManageFeedback
     ? [

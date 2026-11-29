@@ -40,6 +40,10 @@ router.beforeEach(async (to, from) => {
   ) return "/";
 
   if (
+    to.matched.some(record => record.meta.requiresStatisticsAdmin) && !auth.canViewStatistics
+  ) return "/";
+
+  if (
     auth.isLoggedIn &&
     (to.path === "/auth/login" || to.path === "/auth/register")
   ) {

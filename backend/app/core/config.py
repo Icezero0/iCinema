@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     # 基础
     app_name: str = Field("iCinema Backend v2", alias="APP_NAME")
     app_env: str = Field("development", alias="APP_ENV")
+    statistics_enabled: bool = Field(True, alias="STATISTICS_ENABLED")
     debug: bool = Field(True, alias="DEBUG")
     api_v1_prefix: str = "/api/v1"
     log_level: str = Field("INFO", alias="LOG_LEVEL")

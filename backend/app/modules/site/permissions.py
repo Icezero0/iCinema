@@ -5,6 +5,7 @@ from app.modules.site.constants import SitePermission, SiteRole
 
 ROLE_PERMISSIONS: dict[SiteRole, set[SitePermission]] = {
     SiteRole.ADMIN: {
+        SitePermission.VIEW_STATISTICS,
         SitePermission.MANAGE_CATALOG,
         SitePermission.CREATE_FEEDBACK,
         SitePermission.VIEW_OWN_FEEDBACK,

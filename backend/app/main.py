@@ -13,6 +13,7 @@ from app.core.middleware import RequestLoggingMiddleware
 from app.core.startup import initialize_runtime
 from app.realtime.bootstrap import setup_realtime
 from app.realtime.ws_router import router as ws_router
+from app.modules.statistics.runtime import setup_statistics, start_statistics, stop_statistics
 
 settings = get_settings()
 
@@ -20,7 +21,11 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await initialize_runtime()
-    yield
+    await start_statistics(app)
+    try:
+        yield
+    finally:
+        await stop_statistics(app)
 
 
 def create_app() -> FastAPI:
@@ -33,6 +38,7 @@ def create_app() -> FastAPI:
     )
 
     setup_realtime(app)
+    setup_statistics(app)
     app.add_middleware(RequestBodyLimitMiddleware, max_bytes=settings.max_request_bytes)
 
     app.add_middleware(

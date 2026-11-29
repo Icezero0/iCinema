@@ -371,6 +371,7 @@ defineExpose({
         v-show="hasSource && !sourceError && player.mediaHealthState.value !== 'error'"
         :ref="setVideoRef"
         class="playerVideo"
+        :data-statistics-ready="!sourceError && player.mediaHealthState.value === 'ready'"
         playsinline
         preload="auto"
         @loadstart="player.handleVideoEvent('loadstart')"
