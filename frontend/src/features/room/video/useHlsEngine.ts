@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import { ROOM_PLAYER_CONFIG, type RoomPlayerConfig } from "./playerConfig";
 import type { MediaEngineLogger, PlaybackStateInput } from "./types";
 import type { NativeVideoCore } from "./useNativeVideoCore";
+import { bindHlsBufferBudget } from "./hlsBufferBudget";
 
 export function hlsBufferingMode(scope: {
   MediaSource?: unknown; ManagedMediaSource?: unknown; WebKitMediaSource?: unknown;
@@ -55,6 +56,11 @@ export function useHlsEngine(
       });
 
       bindHlsEvents(hls);
+      bindHlsBufferBudget(hls, video, {
+        recoveryBufferSeconds: config.readyRecoveryBufferAheadSeconds,
+        epsilonSeconds: config.bufferRangeEpsilonSeconds,
+        writeLog: options.writeLog,
+      });
       hls.attachMedia(video);
       hls.loadSource(url);
       return;
@@ -87,6 +93,8 @@ export function useHlsEngine(
       options.writeLog("hls:manifestParsed", {
         levels: data.levels.length,
         firstLevel: data.firstLevel,
+        videoCodec: data.levels[0]?.videoCodec,
+        audioCodec: data.levels[0]?.audioCodec,
       });
     });
 

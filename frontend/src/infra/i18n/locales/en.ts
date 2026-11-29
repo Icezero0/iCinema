@@ -1,4 +1,8 @@
 export default {
+  playbackDiagnostics: {
+    title: 'Playback diagnostics', contents: 'Playback diagnostic log', copy: 'Copy', download: 'Download', clear: 'Clear',
+    copied: 'Diagnostic log copied', copyManually: 'Log selected. Touch and hold to copy.', downloadFailed: 'Could not download the log. Please copy it instead.',
+  },
   statistics: {
     userProfile: 'Usage profile', viewUser: 'View usage profile for {name}', last30Days: 'Last 30 days',
     online: 'Online', offline: 'Offline', lastSeen: 'Last seen: {time}', activeDays: '{days} active days',

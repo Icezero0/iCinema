@@ -123,9 +123,11 @@ export function useNativeVideoCore(options: {
     const video = videoRef.value;
     const ranges = readBufferedRanges(video);
     if (video && !video.seeking && !video.error && video.readyState >= HTMLMediaElement.HAVE_METADATA) {
-      const alignedTime = normalizeHlsStartTime(video.currentTime, ranges);
-      if (alignedTime !== video.currentTime) {
-        const previousTime = video.currentTime;
+      // Safari's playhead may advance between getter reads. Compare one captured
+      // position, and only seek forward across a real startup gap.
+      const previousTime = video.currentTime;
+      const alignedTime = normalizeHlsStartTime(previousTime, ranges);
+      if (alignedTime - previousTime > config.bufferRangeEpsilonSeconds) {
         prepareSeek(alignedTime, "hlsStartupGap");
         video.currentTime = alignedTime;
         // A tiny initial timestamp gap is not a download/decode failure. Give the seek time to settle.

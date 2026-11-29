@@ -21,6 +21,8 @@ import type { ChatDanmakuItem } from "@/features/room/danmaku/types";
 import { toMediaEngineLoadInput } from "@/features/room/video/mediaEngineTypes";
 import { useRoomMediaEngine } from "@/features/room/video/useRoomMediaEngine";
 import type { MediaHealthState } from "@/features/room/video/types";
+import { PlaybackDiagnostics } from '@/features/room/video/playbackDiagnostics';
+import PlaybackDiagnosticsPanel from './PlaybackDiagnosticsPanel.vue';
 
 const props = defineProps<{
   title: string;
@@ -75,24 +77,25 @@ let controlsHideTimer = 0;
 
 const playbackDebug = typeof window !== "undefined" &&
   new URLSearchParams(window.location.search).get("playbackDebug") === "1";
+const diagnostics = new PlaybackDiagnostics(playbackDebug);
+let diagnosticsTimer = 0;
 let readPlaybackDebugMetrics: (() => Record<string, unknown>) | null = null;
 const player = useRoomMediaEngine({
   writeLog: (event, data) => {
-    if (!playbackDebug || !/^(stateTransition|playbackApply|playbackApplied:.*|playbackPlayRejected|video:(waiting|stalled|seeking|seeked|play|playing|pause|canplay|error)|hls:(error|bufferingPolicy|startupGapAligned))$/.test(event)) return;
-    const metrics = readPlaybackDebugMetrics?.();
-    // Opt-in diagnostics only: omit source URLs, tokens, account and chat data.
-    console.info("[iCinema playback] " + JSON.stringify({
-      at: new Date().toISOString(), event,
-      reason: data?.reason, machine: data?.machine, from: data?.from, to: data?.to,
-      errorName: data?.errorName, details: data?.details,
-      playerState: metrics?.playerState, health: metrics?.mediaHealthState,
-      readyState: metrics?.readyState, paused: metrics?.paused, seeking: metrics?.seeking,
-      currentTime: metrics?.currentTime, bufferAhead: metrics?.bufferAhead,
-      ranges: metrics?.bufferedRanges, readiness: metrics?.readyEvaluation,
-    }));
+    if (!diagnostics.accepts(event)) return;
+    const row = diagnostics.record(event, data, readDiagnosticsMetrics());
+    if (row) console.info("[iCinema playback] " + JSON.stringify(row));
   },
 });
-readPlaybackDebugMetrics = player.collectMediaMetrics;
+readPlaybackDebugMetrics = () => {
+  const video = player.videoRef.value;
+  const quality = video?.getVideoPlaybackQuality?.();
+  return { ...player.collectMediaMetrics(), videoWidth: video?.videoWidth, videoHeight: video?.videoHeight,
+    totalVideoFrames: quality?.totalVideoFrames, droppedVideoFrames: quality?.droppedVideoFrames };
+};
+function readDiagnosticsMetrics() {
+  try { return readPlaybackDebugMetrics?.() ?? {}; } catch { return {}; }
+}
 const videoRef = player.videoRef;
 const hasSource = computed(() => Boolean(player.appliedUrl.value) || props.sourceType === "bilibili");
 const displayedResourceStatus = computed(() =>
@@ -344,9 +347,11 @@ watch(shouldAutoHideActions, (active) => {
 onMounted(() => {
   document.addEventListener("fullscreenchange", syncFullscreenState);
   document.addEventListener("pointerdown", hidePlayerActionsFromOutside);
+  if (playbackDebug) diagnosticsTimer = window.setInterval(() => diagnostics.record('sample', {}, readDiagnosticsMetrics()), 1000);
 });
 
 onBeforeUnmount(() => {
+  window.clearInterval(diagnosticsTimer); diagnostics.clear();
   loadRevision++;
   document.removeEventListener("fullscreenchange", syncFullscreenState);
   document.removeEventListener("pointerdown", hidePlayerActionsFromOutside);
@@ -383,6 +388,7 @@ defineExpose({
     @pointerdown="showPlayerActions"
     @pointerleave="hidePlayerActions"
   >
+    <PlaybackDiagnosticsPanel v-if="playbackDebug" :diagnostics="diagnostics" :read-metrics="readDiagnosticsMetrics" />
     <div class="playerSurface">
       <video
         v-show="hasSource && !sourceError && player.mediaHealthState.value !== 'error'"

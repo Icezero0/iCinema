@@ -131,8 +131,8 @@ test('large gaps, missing data at a seek target and undecodable buffers still wa
   assert.equal(core.mediaHealthState.value, 'stalling');
 });
 
-test('normal MP4 and Bilibili DASH time zero is not changed by HLS startup alignment', async t => {
-  for (const kind of ['direct_video', 'bilibili_dash'] as const) {
+test('normal MP4, local files and Bilibili DASH time zero is not changed by HLS startup alignment', async t => {
+  for (const kind of ['direct_video', 'local_video', 'bilibili_dash'] as const) {
     await t.test(kind, async sub => {
       const { core, video, setBuffer } = await playerFixture(sub, kind);
       video.readyState = 4;
@@ -301,6 +301,39 @@ test('rounded browser playhead values cannot cause repeated startup alignment se
   assert.equal(core.mediaHealthState.value, 'ready');
 });
 
+test('a playhead advancing between reads never triggers a corrective seek during metric updates', async t => {
+  for (const kind of ['hls', 'direct_video', 'local_video', 'bilibili_dash'] as const) {
+    await t.test(kind, async sub => {
+      const { core, video, setBuffer } = await playerFixture(sub, kind);
+      video.readyState = 4;
+      setBuffer([{ start: 0.021333333333333333, end: 288.68439 }]);
+      core.handleProgress(); sub.mock.timers.tick(10);
+      await core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+
+      // The Safari trace advances by a few microseconds between consecutive getter reads.
+      // Assigning even that tiny difference starts an asynchronous seek in the media element.
+      let time = 0.034421918;
+      const seekWrites: number[] = [];
+      Object.defineProperty(video, 'currentTime', {
+        get() { const value = time; if (!video.paused && !video.seeking) time += 0.000003; return value; },
+        set(value: number) { seekWrites.push(value); time = value; video.seeking = true; },
+      });
+      for (let index = 0; index < 60; index++) {
+        time += 0.05;
+        core.handleTimeUpdate();
+        core.handleProgress();
+        core.handleBufferAppended('hls:bufferAppended');
+        sub.mock.timers.tick(50);
+      }
+      assert.deepEqual(seekWrites, [], 'reading progress must not write the playhead back to an older value');
+      assert.equal(core.mediaHealthState.value, 'ready');
+      assert.equal(core.playerState.value, 'playing');
+      assert.equal(video.seeking, false);
+      assert.ok(core.currentTime.value > 3);
+    });
+  }
+});
+
 test('HLS internal seeks inside a buffered range do not report room stalling', async t => {
   const { core, video, setBuffer } = await playerFixture(t);
   video.readyState = 3;
@@ -376,4 +409,65 @@ test('nearby segment boundaries use the range containing the playhead rather tha
   core.handleVideoEvent('seeking');
   assert.equal(core.mediaHealthState.value, 'stalling');
   assert.equal(core.bufferAhead.value, 0);
+});
+
+test('MP4, local files and Bilibili still report real stalls and recover after data arrives', async t => {
+  for (const kind of ['direct_video', 'local_video', 'bilibili_dash'] as const) {
+    await t.test(kind, async sub => {
+      const { core, video, setBuffer } = await playerFixture(sub, kind);
+      video.readyState = 4;
+      setBuffer([{ start: 0, end: 40 }]);
+      core.handleProgress(); sub.mock.timers.tick(10);
+      await core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+      video.currentTime = 39.9;
+      video.readyState = 2;
+      core.handleVideoEvent('waiting');
+      sub.mock.timers.tick(ROOM_PLAYER_CONFIG.waitingConfirmDelayMs - 1);
+      assert.equal(core.mediaHealthState.value, 'ready');
+      sub.mock.timers.tick(1);
+      assert.equal(core.mediaHealthState.value, 'stalling');
+      video.readyState = 4;
+      setBuffer([{ start: 0, end: 70 }]);
+      core.handleProgress(); sub.mock.timers.tick(10);
+      assert.equal(core.mediaHealthState.value, 'ready');
+      assert.equal(video.paused, false);
+    });
+  }
+});
+
+test('switching sources cancels a waiting confirmation from the previous source', async t => {
+  const { core, video, setBuffer } = await playerFixture(t);
+  video.readyState = 4;
+  setBuffer([{ start: 0, end: 40 }]);
+  core.handleProgress(); t.mock.timers.tick(10);
+  video.readyState = 2;
+  core.handleVideoEvent('waiting');
+  t.mock.timers.tick(100);
+  await core.loadSource('https://media.example/new.mp4', null, 'direct_video', { attachMediaSource: false });
+  video.readyState = 4;
+  core.handleVideoEvent('canplay'); t.mock.timers.tick(10);
+  assert.equal(core.mediaHealthState.value, 'ready');
+  video.readyState = 2;
+  t.mock.timers.tick(ROOM_PLAYER_CONFIG.waitingConfirmDelayMs);
+  assert.equal(core.mediaHealthState.value, 'ready', 'an old waiting event must not mark the replacement source stalling');
+});
+
+test('Bilibili streaming recovery remains active after a confirmed stall', async t => {
+  const { core, video, setBuffer } = await playerFixture(t, 'bilibili_dash');
+  video.readyState = 4;
+  setBuffer([{ start: 0, end: 40 }]);
+  core.handleProgress(); t.mock.timers.tick(10);
+  await core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  video.currentTime = 39.9; video.readyState = 2;
+  let retries = 0;
+  core.setStallingRecoveryHandler(() => { retries++; return true; });
+  core.handleVideoEvent('waiting');
+  t.mock.timers.tick(ROOM_PLAYER_CONFIG.waitingConfirmDelayMs);
+  t.mock.timers.tick(ROOM_PLAYER_CONFIG.stallingToErrorMs);
+  assert.equal(retries, 1);
+  assert.equal(core.mediaHealthState.value, 'stalling');
+  assert.equal(core.errorMessage.value, '');
+  video.readyState = 4; setBuffer([{ start: 0, end: 80 }]);
+  core.handleProgress(); t.mock.timers.tick(10);
+  assert.equal(core.mediaHealthState.value, 'ready');
 });
