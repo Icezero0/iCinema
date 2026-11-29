@@ -28,10 +28,13 @@ export function useNativeVideoCore(options: {
   const seekRestrictionMessage = ref("");
   const volume = ref(100);
   const activeEngineKind = ref<MediaEngineKind | "none">("none");
+  const bufferingMode = ref<"application" | "browser">("application");
 
   let lastBufferedSignature = "";
   let pendingPlayback: PlaybackStateInput | null = null;
   let readyConfirmTimer: number | null = null;
+  let waitingConfirmTimer: number | null = null;
+  let playbackApplicationRevision = 0;
   let stallingErrorTimer: number | null = null;
   let stallingLastProgressAtMs = 0;
   let stallingBufferedEndMark = 0;
@@ -112,6 +115,7 @@ export function useNativeVideoCore(options: {
       canSeek: canSeek.value,
       seekableRanges: readSeekableRanges(video),
       engineKind: activeEngineKind.value,
+      bufferingMode: bufferingMode.value,
       seekRestrictionMessage: seekRestrictionMessage.value,
       bufferAhead: currentRange ? Number((currentRange.end - current).toFixed(3)) : 0,
       bufferedRanges: ranges,
@@ -142,11 +146,15 @@ export function useNativeVideoCore(options: {
   }
 
   function cleanupPlayer() {
+    playbackApplicationRevision++;
+    pendingPlayback = null;
     clearReadyConfirmation();
+    clearWaitingConfirmation();
     clearStallingErrorTimer();
     lastBufferedSignature = "";
     clearBufferedSeekSettle();
     activeEngineKind.value = "none";
+    bufferingMode.value = "application";
 
     const video = videoRef.value;
     if (!video) return;
@@ -160,7 +168,7 @@ export function useNativeVideoCore(options: {
     url: string,
     playback: PlaybackStateInput | null = null,
     engineKind: MediaEngineKind,
-    loadOptions: { attachMediaSource?: boolean } = {},
+    loadOptions: { attachMediaSource?: boolean; bufferingMode?: "application" | "browser" } = {},
   ) {
     cleanupPlayer();
     stallingTimedOut = false;
@@ -168,6 +176,7 @@ export function useNativeVideoCore(options: {
     errorMessage.value = "";
     appliedUrl.value = url;
     activeEngineKind.value = url ? engineKind : "none";
+    bufferingMode.value = loadOptions.bufferingMode ?? "application";
     seekRestrictionMessage.value = "";
     pendingPlayback = playback;
 
@@ -188,6 +197,7 @@ export function useNativeVideoCore(options: {
       url,
       playback,
       engineKind,
+      bufferingMode: bufferingMode.value,
     });
 
     if (loadOptions.attachMediaSource === false) {
@@ -203,6 +213,8 @@ export function useNativeVideoCore(options: {
     optionsForApply: { syncPosition: boolean },
   ) {
     if (!playback) return;
+    const applicationRevision = ++playbackApplicationRevision;
+    pendingPlayback = null;
 
     const video = videoRef.value;
     if (!video) {
@@ -248,9 +260,11 @@ export function useNativeVideoCore(options: {
     if (playback.status === "playing") {
       try {
         await video.play();
-        setPlayerState("playing", "applyPlayback:play");
+        if (applicationRevision !== playbackApplicationRevision || videoRef.value !== video) return;
+        setPlayerState(video.paused ? "paused" : "playing", "applyPlayback:play");
         options.writeLog("playbackApplied:play", { playback });
       } catch (error) {
+        if (applicationRevision !== playbackApplicationRevision || videoRef.value !== video) return;
         setPlayerState("paused", "applyPlayback:playRejected");
         options.writeLog("playbackPlayRejected", {
           playback,
@@ -470,7 +484,9 @@ export function useNativeVideoCore(options: {
       currentRange.end >= mediaDuration - config.endOfMediaEpsilonSeconds;
     const requiredBufferAhead = reachesEnd
       ? Math.max(0, remaining - config.endOfMediaEpsilonSeconds)
-      : config.readyRecoveryBufferAheadSeconds;
+      : bufferingMode.value === "browser"
+        ? config.bufferRangeEpsilonSeconds * 2
+        : config.readyRecoveryBufferAheadSeconds;
     const hasEnoughBufferedAhead =
       bufferAhead + config.bufferRangeEpsilonSeconds >= requiredBufferAhead;
     const hasDecodableFuture =
@@ -496,6 +512,26 @@ export function useNativeVideoCore(options: {
 
     window.clearTimeout(readyConfirmTimer);
     readyConfirmTimer = null;
+  }
+
+  function clearWaitingConfirmation() {
+    if (waitingConfirmTimer == null) return;
+    window.clearTimeout(waitingConfirmTimer);
+    waitingConfirmTimer = null;
+  }
+
+  function confirmPlaybackWaiting(reason: string) {
+    if (mediaHealthState.value !== "ready" || config.waitingConfirmDelayMs <= 0) {
+      setMediaHealthStalling(reason);
+      return;
+    }
+    if (waitingConfirmTimer != null) return;
+    waitingConfirmTimer = window.setTimeout(() => {
+      waitingConfirmTimer = null;
+      updateMediaMetrics();
+      if (hasPlayableCurrentBuffer() || evaluateReadyCandidate().ready) return;
+      setMediaHealthStalling(`${reason}:confirmed`);
+    }, config.waitingConfirmDelayMs);
   }
 
   function clearStallingErrorTimer() {
@@ -613,6 +649,7 @@ export function useNativeVideoCore(options: {
     if (previousState === nextState) return;
 
     mediaHealthState.value = nextState;
+    if (nextState !== "ready") clearWaitingConfirmation();
     if (nextState === "stalling") {
       markStallingProgressNow();
       armStallingErrorTimer(reason);
@@ -630,6 +667,7 @@ export function useNativeVideoCore(options: {
   }
 
   function setMediaHealthStalling(reason: string) {
+    clearWaitingConfirmation();
     clearReadyConfirmation();
     setMediaHealthState(appliedUrl.value ? "stalling" : "unknown", reason);
   }
@@ -651,6 +689,7 @@ export function useNativeVideoCore(options: {
   }
 
   function scheduleReadyConfirmation(reason: string) {
+    if (hasPlayableCurrentBuffer()) clearWaitingConfirmation();
     if (!appliedUrl.value || (mediaHealthState.value === "error" && !stallingTimedOut)) return;
 
     const initialEvaluation = evaluateReadyCandidate();
@@ -705,7 +744,7 @@ export function useNativeVideoCore(options: {
       setPlayerState(videoRef.value?.paused ? "paused" : "playing", `video:${eventName}`);
       scheduleReadyConfirmation(eventName);
     } else if (eventName === "playing" || eventName === "play") {
-      setPlayerState("playing", `video:${eventName}`);
+      setPlayerState(videoRef.value?.paused ? "paused" : "playing", `video:${eventName}`);
       if (eventName === "playing") {
         scheduleReadyConfirmation(eventName);
       }
@@ -713,12 +752,12 @@ export function useNativeVideoCore(options: {
       setPlayerState(appliedUrl.value ? "paused" : "idle", "video:pause");
     } else if (eventName === "waiting" || eventName === "stalled") {
       // stalled describes the network request, which may stop while buffered playback is healthy.
-      const playableBuffer = evaluateReadyCandidate().ready ||
-        (eventName === "stalled" && hasPlayableCurrentBuffer());
+      const playableBuffer = evaluateReadyCandidate().ready || hasPlayableCurrentBuffer();
       if (playableBuffer) {
+        clearWaitingConfirmation();
         scheduleReadyConfirmation(`video:${eventName}:bufferStillPlayable`);
       } else if (!pendingBufferedSeek) {
-        setMediaHealthStalling(`video:${eventName}`);
+        confirmPlaybackWaiting(`video:${eventName}`);
       } else {
         scheduleReadyConfirmation(`video:${eventName}:bufferedSeek`);
       }

@@ -1,6 +1,7 @@
 export type RoomPlayerConfig = {
   readyRecoveryBufferAheadSeconds: number;
   readyConfirmDelayMs: number;
+  waitingConfirmDelayMs: number;
   bufferRangeEpsilonSeconds: number;
   hlsStartupGapToleranceSeconds: number;
   endOfMediaEpsilonSeconds: number;
@@ -20,6 +21,7 @@ export type RoomPlayerConfig = {
 export const ROOM_PLAYER_CONFIG: RoomPlayerConfig = {
   readyRecoveryBufferAheadSeconds: 10,
   readyConfirmDelayMs: 180,
+  waitingConfirmDelayMs: 350,
   bufferRangeEpsilonSeconds: 0.05,
   hlsStartupGapToleranceSeconds: 0.25,
   endOfMediaEpsilonSeconds: 0.3,

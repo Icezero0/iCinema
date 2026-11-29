@@ -5,8 +5,9 @@ import { useNativeVideoCore, type NativeVideoCore } from '../src/features/room/v
 import { ROOM_PLAYER_CONFIG } from '../src/features/room/video/playerConfig';
 import type { BufferedRange } from '../src/features/room/video/types';
 import type { MediaEngineKind } from '../src/features/room/video/mediaEngineTypes';
+import { hlsBufferingMode } from '../src/features/room/video/useHlsEngine';
 
-async function playerFixture(t: TestContext, kind: MediaEngineKind = 'hls') {
+async function playerFixture(t: TestContext, kind: MediaEngineKind = 'hls', bufferingMode: 'application' | 'browser' = 'application') {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
   const previousWindow = globalThis.window;
   const previousMediaElement = globalThis.HTMLMediaElement;
@@ -38,7 +39,7 @@ async function playerFixture(t: TestContext, kind: MediaEngineKind = 'hls') {
     globalThis.window = previousWindow;
     globalThis.HTMLMediaElement = previousMediaElement;
   });
-  await core.loadSource('https://media.example/test', null, kind, { attachMediaSource: false });
+  await core.loadSource('https://media.example/test', null, kind, { attachMediaSource: false, bufferingMode });
   return { core, video, setBuffer: (ranges: BufferedRange[]) => { buffered = ranges; } };
 }
 
@@ -143,4 +144,131 @@ test('normal MP4 and Bilibili DASH time zero is not changed by HLS startup align
       assert.equal(core.mediaHealthState.value, 'ready');
     });
   }
+});
+
+test('HLS prefers standard MSE on Safari while recognizing MMS-only browsers', () => {
+  class StandardMediaSource {}
+  class ManagedMediaSource {}
+  assert.equal(hlsBufferingMode({ MediaSource: StandardMediaSource, ManagedMediaSource }), 'application');
+  assert.equal(hlsBufferingMode({ ManagedMediaSource }), 'browser');
+  assert.equal(hlsBufferingMode({ MediaSource: StandardMediaSource }), 'application');
+  assert.equal(hlsBufferingMode({ WebKitMediaSource: StandardMediaSource }), 'application');
+});
+
+test('browser-controlled HLS can become ready with a small decodable buffer without forcing playback', async t => {
+  const { core, video, setBuffer } = await playerFixture(t, 'hls', 'browser');
+  video.readyState = 3;
+  setBuffer([{ start: 0, end: 3 }]);
+  core.handleVideoEvent('canplay');
+  t.mock.timers.tick(10);
+  assert.equal(core.mediaHealthState.value, 'ready');
+  assert.equal(video.paused, true);
+  assert.equal(core.collectMediaMetrics().bufferingMode, 'browser');
+  t.mock.timers.tick(60000);
+  assert.equal(core.mediaHealthState.value, 'ready');
+  assert.equal(core.errorMessage.value, '');
+});
+
+test('managed buffering still requires decodable future data and a real buffer', async t => {
+  const { core, video, setBuffer } = await playerFixture(t, 'hls', 'browser');
+  video.readyState = 2;
+  setBuffer([{ start: 0, end: 3 }]);
+  core.handleProgress();
+  t.mock.timers.tick(10);
+  assert.equal(core.mediaHealthState.value, 'stalling');
+  video.readyState = 3;
+  setBuffer([{ start: 0, end: 0 }]);
+  core.handleVideoEvent('canplay');
+  t.mock.timers.tick(10);
+  assert.equal(core.mediaHealthState.value, 'stalling');
+});
+
+test('standard MSE retains the configured recovery buffer goal', async t => {
+  const { core, video, setBuffer } = await playerFixture(t);
+  video.readyState = 3;
+  setBuffer([{ start: 0, end: 3 }]);
+  core.handleVideoEvent('canplay');
+  t.mock.timers.tick(10);
+  assert.equal(core.mediaHealthState.value, 'stalling');
+  setBuffer([{ start: 0, end: 12 }]);
+  core.handleProgress();
+  t.mock.timers.tick(10);
+  assert.equal(core.mediaHealthState.value, 'ready');
+});
+
+test('transient Safari waiting events do not create a room pause/resume loop', async t => {
+  const { core, video, setBuffer } = await playerFixture(t, 'hls', 'browser');
+  video.readyState = 3;
+  setBuffer([{ start: 0, end: 3 }]);
+  core.handleVideoEvent('canplay');
+  t.mock.timers.tick(10);
+  await core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  for (let index = 0; index < 5; index++) {
+    video.readyState = 2;
+    core.handleVideoEvent('waiting');
+    t.mock.timers.tick(100);
+    assert.equal(core.mediaHealthState.value, 'ready');
+    video.readyState = 3;
+    core.handleVideoEvent('canplay');
+    t.mock.timers.tick(400);
+    assert.equal(core.mediaHealthState.value, 'ready');
+    assert.equal(core.playerState.value, 'playing');
+  }
+  // No future data for the full confirmation delay is a real stall.
+  video.readyState = 2;
+  core.handleVideoEvent('waiting');
+  t.mock.timers.tick(ROOM_PLAYER_CONFIG.waitingConfirmDelayMs);
+  assert.equal(core.mediaHealthState.value, 'stalling');
+  video.readyState = 3;
+  core.handleProgress();
+  t.mock.timers.tick(10);
+  assert.equal(core.mediaHealthState.value, 'ready');
+});
+
+test('waiting with healthy decoded future data does not revoke an already-ready standard MSE source', async t => {
+  const { core, video, setBuffer } = await playerFixture(t);
+  video.readyState = 3;
+  setBuffer([{ start: 0, end: 12 }]);
+  core.handleProgress(); t.mock.timers.tick(10);
+  video.currentTime = 10;
+  core.handleVideoEvent('waiting');
+  t.mock.timers.tick(1000);
+  assert.equal(core.mediaHealthState.value, 'ready');
+});
+
+test('a late play promise and queued play event cannot undo a newer pause', async t => {
+  const { core, video } = await playerFixture(t);
+  let resolvePlay!: () => void;
+  video.play = () => { video.paused = false; return new Promise<void>(resolve => { resolvePlay = resolve; }); };
+  const playing = core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  await core.applyPlayback({ status: 'paused', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  resolvePlay(); await playing;
+  core.handleVideoEvent('play');
+  assert.equal(core.playerState.value, 'paused');
+  assert.equal(video.paused, true);
+});
+
+test('rejected older play request does not overwrite a newer successful play or source change', async t => {
+  const { core, video } = await playerFixture(t);
+  let rejectFirst!: (reason: Error) => void;
+  video.play = () => { video.paused = false; return new Promise<void>((_resolve, reject) => { rejectFirst = reject; }); };
+  const first = core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  video.play = async () => { video.paused = false; };
+  await core.applyPlayback({ status: 'playing', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  rejectFirst(new Error('interrupted')); await first;
+  assert.equal(core.playerState.value, 'playing');
+  await core.loadSource('', null, 'hls');
+  assert.equal(core.playerState.value, 'idle');
+});
+
+test('a newer pause cancels playback deferred until metadata is available', async t => {
+  const { core, video } = await playerFixture(t);
+  video.duration = 0;
+  await core.applyPlayback({ status: 'playing', position_seconds: 30, playback_rate: 1 }, { syncPosition: true });
+  await core.applyPlayback({ status: 'paused', position_seconds: 0, playback_rate: 1 }, { syncPosition: false });
+  video.duration = 100;
+  core.handleVideoEvent('loadedmetadata');
+  await Promise.resolve();
+  assert.equal(video.paused, true);
+  assert.equal(core.playerState.value, 'paused');
 });

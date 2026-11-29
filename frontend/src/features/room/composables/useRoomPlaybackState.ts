@@ -31,6 +31,7 @@ type UseRoomPlaybackStateOptions = {
 type PendingRealtimePlayback = {
   state: RoomRealtimePlaybackState;
   syncPosition: boolean;
+  revision: number;
 };
 
 function formatPlaybackTime(seconds: number) {
@@ -71,6 +72,7 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
   const playbackSourceRevision = ref(0);
   let activeBilibiliSourceKey = "";
   const pendingRealtimePlayback = ref<PendingRealtimePlayback | null>(null);
+  let playbackApplicationRevision = 0;
 
   const playbackTimelineLabel = computed(() =>
     `${formatPlaybackTime(playbackCurrentTime.value)} / ${formatPlaybackTime(playbackDuration.value)}`);
@@ -87,7 +89,10 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
   async function applyStateToPlayerElement(
     state: RoomRealtimePlaybackState,
     syncPosition: boolean,
+    revision: number,
   ) {
+    const player = options.playerStageRef.value;
+    if (!player || revision !== playbackApplicationRevision) return;
     logRealtimePlaybackApply("applyStateToPlayerElement", {
       state,
       syncPosition,
@@ -98,17 +103,18 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
       logRealtimePlaybackApply("seekForRealtimeState", {
         positionSeconds: state.position_seconds,
       });
-      await options.playerStageRef.value?.seekToSeconds(projectedPlaybackPosition(state));
+      await player.seekToSeconds(projectedPlaybackPosition(state));
     }
 
-    options.playerStageRef.value?.setPlaybackRate(state.playback_rate);
+    if (revision !== playbackApplicationRevision || player !== options.playerStageRef.value) return;
+    player.setPlaybackRate(state.playback_rate);
 
     if (state.status === "playing") {
       logRealtimePlaybackApply("playForRealtimeState", { state });
-      await options.playerStageRef.value?.playVideo();
+      await player.playVideo();
     } else {
       logRealtimePlaybackApply("pauseForRealtimeState", { state });
-      options.playerStageRef.value?.pauseVideo();
+      player.pauseVideo();
     }
   }
 
@@ -136,7 +142,7 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
     if (value > 0 && pendingRealtimePlayback.value) {
       const pending = pendingRealtimePlayback.value;
       pendingRealtimePlayback.value = null;
-      void applyStateToPlayerElement(pending.state, pending.syncPosition);
+      void applyStateToPlayerElement(pending.state, pending.syncPosition, pending.revision);
     }
   }
 
@@ -158,6 +164,7 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
     localFile: File | null;
     localFileHash?: string | null;
   }) {
+    playbackApplicationRevision++;
     playbackSourceType.value = payload.sourceType;
 
     if (payload.sourceType === "external_url") {
@@ -187,6 +194,7 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
   }
 
   function applyRealtimeVideoSource(source: RoomRealtimeVideoSourceState | null) {
+    playbackApplicationRevision++;
     const nextBilibiliSourceKey = source?.source_type === "bilibili" && source.bilibili
       ? `${source.room_id}:${source.source_revision}:${source.bilibili.bvid}:${source.bilibili.cid}`
       : "";
@@ -262,6 +270,7 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
     });
 
     if (!state) return;
+    const revision = ++playbackApplicationRevision;
 
     const syncPosition = options?.syncPosition ?? false;
     playbackIsPlaying.value = state.status === "playing";
@@ -273,7 +282,7 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
     }
 
     if (syncPosition && playbackDuration.value <= 0) {
-      pendingRealtimePlayback.value = { state, syncPosition };
+      pendingRealtimePlayback.value = { state, syncPosition, revision };
       logRealtimePlaybackApply("deferRealtimePlaybackUntilDuration", {
         state,
         syncPosition,
@@ -282,7 +291,7 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
     }
 
     pendingRealtimePlayback.value = null;
-    await applyStateToPlayerElement(state, syncPosition);
+    await applyStateToPlayerElement(state, syncPosition, revision);
   }
 
   function logRealtimePlaybackApply(event: string, extra: Record<string, unknown> = {}) {
@@ -345,6 +354,7 @@ export function useRoomPlaybackState(options: UseRoomPlaybackStateOptions) {
   }
 
   function resetPlaybackState() {
+    playbackApplicationRevision++;
     activeBilibiliSourceKey = "";
     playbackIsPlaying.value = false;
     playbackProgress.value = 0;

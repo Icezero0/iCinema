@@ -4,6 +4,13 @@ import { ROOM_PLAYER_CONFIG, type RoomPlayerConfig } from "./playerConfig";
 import type { MediaEngineLogger, PlaybackStateInput } from "./types";
 import type { NativeVideoCore } from "./useNativeVideoCore";
 
+export function hlsBufferingMode(scope: {
+  MediaSource?: unknown; ManagedMediaSource?: unknown; WebKitMediaSource?: unknown;
+} = globalThis) {
+  // Match hls.js with preferManagedMediaSource=false, without user-agent sniffing.
+  return !scope.MediaSource && scope.ManagedMediaSource ? "browser" as const : "application" as const;
+}
+
 export function useHlsEngine(
   core: NativeVideoCore,
   options: {
@@ -24,17 +31,27 @@ export function useHlsEngine(
     }
 
     if (Hls.isSupported()) {
-      await core.loadSource(url, playback, "hls", { attachMediaSource: false });
+      const bufferingMode = hlsBufferingMode();
+      await core.loadSource(url, playback, "hls", { attachMediaSource: false, bufferingMode });
       const video = core.videoRef.value;
       if (!video) return;
 
       hls = new Hls({
+        // MMS lets Safari suspend prefetch below maxBufferLength. Prefer standard
+        // MSE on iPad/Mac; hls.js still falls back to MMS where MSE is unavailable.
+        preferManagedMediaSource: false,
         enableWorker: config.hls.enableWorker,
         lowLatencyMode: config.hls.lowLatencyMode,
         maxBufferLength: config.hls.maxBufferLength,
         maxMaxBufferLength: config.hls.maxMaxBufferLength,
         backBufferLength: config.hls.backBufferLength,
         maxBufferSize: config.hls.maxBufferSize,
+      });
+
+      options.writeLog("hls:bufferingPolicy", {
+        implementation: bufferingMode === "browser" ? "managed-media-source" : "media-source",
+        bufferingMode,
+        forwardBufferGoalSeconds: config.hls.maxBufferLength,
       });
 
       bindHlsEvents(hls);
@@ -44,7 +61,8 @@ export function useHlsEngine(
     }
 
     if (core.canPlayNativeHls()) {
-      await core.loadSource(url, playback, "hls");
+      await core.loadSource(url, playback, "hls", { bufferingMode: "browser" });
+      options.writeLog("hls:bufferingPolicy", { implementation: "native", bufferingMode: "browser" });
       return;
     }
 

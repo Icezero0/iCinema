@@ -218,6 +218,27 @@ test('deferred player application includes time spent loading', async () => {
   assert.equal(rates[0], 1);
 });
 
+test('a newer room pause or source replacement cancels a playing snapshot waiting on seek', async () => {
+  for (const replaceSource of [false, true]) {
+    let finishSeek!: () => void;
+    let plays = 0, pauses = 0;
+    const player = ref({ seekToSeconds: () => new Promise<void>(resolve => { finishSeek = resolve; }),
+      playVideo: async () => { plays++; }, pauseVideo() { pauses++; }, togglePlayback: async () => {},
+      seekToPercent() {}, captureCurrentFrame: async () => new Blob(), setPlaybackRate() {} });
+    const playback = useRoomPlaybackState({ roomId: ref(1), playerStageRef: player, t: key => key });
+    playback.handlePlaybackDurationChange(100);
+    const first = playback.applyRealtimePlaybackState({ room_id: 1, status: 'playing', position_seconds: 0,
+      anchor_ts_ms: Date.now(), playback_rate: 1 }, { syncPosition: true });
+    if (replaceSource) playback.applyRealtimeVideoSource(null);
+    else await playback.applyRealtimePlaybackState({ room_id: 1, status: 'paused', position_seconds: 0,
+      anchor_ts_ms: Date.now(), playback_rate: 1 });
+    finishSeek(); await first;
+    assert.equal(plays, 0);
+    assert.equal(pauses, replaceSource ? 0 : 1);
+    assert.equal(playback.playbackIsPlaying.value, false);
+  }
+});
+
 test('Omofun and resource room sources use the URL engine while preserving their user-facing modes', () => {
   const playback = useRoomPlaybackState({ roomId: ref(1), playerStageRef: ref(null), t: (key) => key });
   for (const source_type of ['omofun', 'juliang'] as const) {
